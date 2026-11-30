@@ -1,0 +1,28 @@
+# Multi-Agent Enterprise KPI Anomaly & Variance Investigator Dependencies
+# Python 3.11+
+
+# Core Scientific Computing & Analysis
+numpy>=1.24.0
+pandas>=2.0.0
+statsmodels>=0.14.0
+scikit-learn>=1.3.0
+
+# Database & Query Engines
+sqlalchemy>=2.0.0
+
+# Data Ingestion
+scrapling>=0.2.0
+
+# Executive Reporting & Templates
+jinja2>=3.1.2
+reportlab>=4.0.0
+matplotlib>=3.7.0
+
+# Utilities & Configuration
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+pyyaml>=6.0.1
+rich>=13.0.0
+
+# Testing
+pytest>=8.0.0

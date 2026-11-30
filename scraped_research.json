@@ -1,0 +1,17 @@
+{
+  "PyRCA_GitHub": {
+    "url": "https://raw.githubusercontent.com/salesforce/PyRCA/main/README.md",
+    "status": 200,
+    "sample": ""
+  },
+  "Wikipedia_Exponential_Smoothing": {
+    "url": "https://en.wikipedia.org/wiki/Exponential_smoothing",
+    "status": 200,
+    "sample": ""
+  },
+  "Statsmodels_ExpSmoothing": {
+    "url": "https://www.statsmodels.org/stable/examples/notebooks/generated/exponential_smoothing.html",
+    "status": 200,
+    "sample": ""
+  }
+}
