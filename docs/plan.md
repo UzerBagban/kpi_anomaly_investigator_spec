@@ -35,12 +35,12 @@ This plan bridges the current scaffolding in `src/` to the full specification in
 
 ## Phase 4: Executive Post-Mortem Reporting (`src/reporting/post_mortem.py`)
 **Goal**: Generate VP-ready Markdown, HTML, and PDF post-mortems with statistical visuals.
-- [ ] Generate time-series baseline + $\pm 2.5\sigma$ corridor plots and dimensional Pareto charts using `matplotlib`.
-- [ ] Expand `PostMortemGenerator` to render:
+- [x] Generate time-series baseline + $\pm 2.5\sigma$ corridor plots and dimensional Pareto charts using `matplotlib`.
+- [x] Expand `PostMortemGenerator` to render:
   - Markdown report
   - Standalone HTML report (`jinja2`)
   - Executive PDF report (`reportlab`)
-- [ ] Add tests verifying output file generation and non-empty chart/table sections.
+- [x] Add tests verifying output file generation and non-empty chart/table sections.
 
 ---
 

@@ -18,6 +18,8 @@
 | *Pending* | Coordinator (`mako`) | Handoff Sent | Dispatching chunked project plan (Chunks 1–6) to `General ai factory` via `orca orchestration send --to "bot:General ai factory" --type handoff`. |
 | `2026-12-04T00:48:00+05:30` | `General ai factory` | Handoff Accepted | Accepted Item #1 and created child worktrees `chunk1-detection` (`feat/chunk-1-detection`) and `chunk2-investigation` (`feat/chunk-2-investigation`). |
 | `2026-12-04T01:01:00+05:30` | `Build dev` | Chunks 1 & 2 Merged | Merged `feat/chunk-1-detection` (`602c6e7db6c11c83278202ce48170958707a6cd2`) and `feat/chunk-2-investigation` (`a08c6c5a3687f9d525f9d63648bebe183e7237af`) into `feat/kpi-investigator-phases-2-5`; combined `pytest -v` 42/42 passed. |
+| `2026-12-04T01:05:48+05:30` | `Webdash dev` | Chunk 3A Completed | Added standalone responsive Jinja2 HTML/CSS template `src/reporting/templates/post_mortem.html` (commit `d9c78defd91fbacf6a8e3e851abda7ac68592cfe`) validated under `StrictUndefined` and `autoescape=True`. |
+| `2026-12-04T01:12:00+05:30` | `Bi analytics dev` | Chunk 3B Completed | Implemented `PostMortemGenerator` (`src/reporting/post_mortem.py`), `PostMortemArtifacts` export (`src/reporting/__init__.py`), and `tests/test_reporting.py`; full `pytest -v` 61/61 passed. |
 
 ---
 
@@ -92,3 +94,23 @@ Source plans: `docs/plan.md`, `docs/prds.md`, `docs/testing.md`, `docs/security.
 - **Summary of Changes:** Merged `feat/chunk-1-detection` (`d236175a89a57fe1b0fc52db67d3beb7a40fa6ff`) and `feat/chunk-2-investigation` (`cfb5dd593858b0cf78bbe12381936684375a0865`) with `--no-ff` into `feat/kpi-investigator-phases-2-5`, verified the combined test suite, and updated `docs/plan.md` checkboxes for Phases 2 and 3.
 - **Commit(s):** Merge Chunk 1 `602c6e7db6c11c83278202ce48170958707a6cd2`; Merge Chunk 2 `a08c6c5a3687f9d525f9d63648bebe183e7237af`
 - **Verification / Command Output:** `pytest -v tests/test_smoke.py tests/test_detection.py tests/test_investigation.py` -> 42 passed in 4.14s (0 failures: 4/4 `test_smoke.py`, 9/9 `test_detection.py`, 29/29 `test_investigation.py`).
+
+### [Chunk 3A] Phase 4 — VP-Ready Jinja2 HTML/CSS Post-Mortem Template
+- **Timestamp:** 2026-12-04 01:05:48 IST
+- **Delegated By:** General ai factory
+- **Assigned Bot:** `Webdash dev` (`orca_session_id:32584a53-5b43-462c-9bd5-b4bf128ba196`)
+- **Git Branch / Worktree:** `feat/kpi-investigator-phases-2-5` (`C:\Users\Uzer\orca\workspaces\kpi_anomaly_investigator_spec\mako`)
+- **Status:** COMPLETED
+- **Summary of Changes:** Created standalone, responsive, print-friendly Jinja2 HTML/CSS template `src/reporting/templates/post_mortem.html` covering all 6 report sections, severity badges, base64 chart placeholders, dimensional variance/action tables, and SQL provenance appendix, validated under `jinja2.Environment(autoescape=True, undefined=StrictUndefined)`.
+- **Commit(s):** `d9c78defd91fbacf6a8e3e851abda7ac68592cfe`
+- **Verification / Command Output:** Template parsed and rendered under `StrictUndefined` + `autoescape=True`.
+
+### [Chunk 3B] Phase 4 — Post-Mortem Generator & Reporting Tests
+- **Timestamp:** 2026-12-04 01:12:00 IST
+- **Delegated By:** General ai factory
+- **Assigned Bot:** `Bi analytics dev` (`orca_session_id:f6535c48-e7b6-4d9d-9864-42688e5e1052`)
+- **Git Branch / Worktree:** `feat/kpi-investigator-phases-2-5` (`C:\Users\Uzer\orca\workspaces\kpi_anomaly_investigator_spec\mako`)
+- **Status:** COMPLETED
+- **Summary of Changes:** Implemented `PostMortemGenerator` and `PostMortemArtifacts` in `src/reporting/post_mortem.py` (exported in `src/reporting/__init__.py`) with strict path-traversal/slug validation, two-panel time-series + ±Z corridor plots, Pareto charts with top-N + `"Other (Tail)"` grouping and empty-slice fallback, grounded 6-section Markdown, Jinja2 autoescaped HTML with base64 PNG URIs, and ReportLab PDF generation (`SimpleDocTemplate`, `Table(repeatRows=1)`, scaled `Image`s, `xml.sax.saxutils.escape`). Added comprehensive unit, real-DB integration, XSS escaping, and path-traversal tests in `tests/test_reporting.py`, and checked off Phase 4 in `docs/plan.md`.
+- **Commit(s):** See `feat/kpi-investigator-phases-2-5` commit following `d9c78de`.
+- **Verification / Command Output:** `pytest tests/test_reporting.py tests/test_smoke.py -v` -> 23 passed in 8.24s (19/19 `test_reporting.py`, 4/4 `test_smoke.py`); `pytest -v` -> 61 passed in 9.33s (9/9 `test_detection.py`, 29/29 `test_investigation.py`, 19/19 `test_reporting.py`, 4/4 `test_smoke.py`).
