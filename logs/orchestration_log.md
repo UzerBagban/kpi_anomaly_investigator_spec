@@ -16,6 +16,8 @@
 | `2026-12-04T00:47:28+05:30` | Coordinator (`mako`) | Branch Created | Created and checked out `feat/kpi-investigator-phases-2-5` from `1630be1` (`UzerBagban/mako`). |
 | `2026-12-04T00:48:00+05:30` | Coordinator (`mako`) | Log Initialized | Created `logs/orchestration_log.md` with chunked project plan and delegation matrix. |
 | *Pending* | Coordinator (`mako`) | Handoff Sent | Dispatching chunked project plan (Chunks 1–6) to `General ai factory` via `orca orchestration send --to "bot:General ai factory" --type handoff`. |
+| `2026-12-04T00:48:00+05:30` | `General ai factory` | Handoff Accepted | Accepted Item #1 and created child worktrees `chunk1-detection` (`feat/chunk-1-detection`) and `chunk2-investigation` (`feat/chunk-2-investigation`). |
+| `2026-12-04T01:01:00+05:30` | `Build dev` | Chunks 1 & 2 Merged | Merged `feat/chunk-1-detection` (`602c6e7db6c11c83278202ce48170958707a6cd2`) and `feat/chunk-2-investigation` (`a08c6c5a3687f9d525f9d63648bebe183e7237af`) into `feat/kpi-investigator-phases-2-5`; combined `pytest -v` 42/42 passed. |
 
 ---
 
@@ -50,3 +52,43 @@ Source plans: `docs/plan.md`, `docs/prds.md`, `docs/testing.md`, `docs/security.
 - **Commit(s):** ...
 - **Verification / Command Output:** ...
 ```
+
+### [Handoff] Item #1 — Orchestration Acceptance & Worktree Setup
+- **Timestamp:** 2026-12-04 00:48:00 IST
+- **Delegated By:** Coordinator (`mako`)
+- **Assigned Bot:** `General ai factory` (`bot:55c9b5b1-2f33-42cb-8872-5c197bdfaf31`)
+- **Git Branch / Worktree:** `feat/kpi-investigator-phases-2-5` (child worktrees `chunk1-detection` -> `feat/chunk-1-detection`, `chunk2-investigation` -> `feat/chunk-2-investigation`)
+- **Status:** COMPLETED
+- **Summary of Changes:** Accepted Item #1 handoff (`2026-12-04 00:48 IST`) and dispatched parallel Phase 2 and Phase 3 work across isolated child worktrees `chunk1-detection` and `chunk2-investigation`.
+- **Commit(s):** Base `1630be1` / Log init `e5eeee7`
+- **Verification / Command Output:** Child worktrees provisioned cleanly for parallel execution.
+
+### [Chunk 1] Phase 2 — Holt-Winters Statistical Detection
+- **Timestamp:** 2026-12-04 00:55:00 IST
+- **Delegated By:** General ai factory
+- **Assigned Bot:** `Analysis insights` (empirical DB check & statistical spec) + `Build dev` (implementation & tests)
+- **Git Branch / Worktree:** `feat/chunk-1-detection` (`C:\Users\Uzer\orca\workspaces\kpi_anomaly_investigator_spec\chunk1-detection`)
+- **Status:** COMPLETED
+- **Summary of Changes:** Verified empirical `kpi_stream` characteristics and statistical specification (`Analysis insights`), then implemented `statsmodels` `ExponentialSmoothing` with additive/multiplicative seasonality and short-series fallback, rolling residual std dev, `|Z| > z_threshold` flagging, `min_sample_size` suppression, and `AnomalyEvent` severity classification (`CRITICAL`/`MAJOR`/`MINOR`) in `src/detection/detector.py`, plus unit and DB tests in `tests/test_detection.py`.
+- **Commit(s):** `d236175a89a57fe1b0fc52db67d3beb7a40fa6ff`
+- **Verification / Command Output:** `pytest` 9/9 passed (`tests/test_detection.py`), 4/4 passed (`tests/test_smoke.py`).
+
+### [Chunk 2] Phase 3 — Safe Parallel SQL Drill-Down
+- **Timestamp:** 2026-12-04 00:59:00 IST
+- **Delegated By:** General ai factory
+- **Assigned Bot:** `Bi analytics dev` (real DB schema & variance review) + `Build dev` (implementation & tests)
+- **Git Branch / Worktree:** `feat/chunk-2-investigation` (`C:\Users\Uzer\orca\workspaces\kpi_anomaly_investigator_spec\chunk2-investigation`)
+- **Status:** COMPLETED
+- **Summary of Changes:** Reviewed real DB schema and variance aggregation parity (`Bi analytics dev`), then implemented parameterized read-only SQLite execution (`mode=ro`, `statement_timeout_seconds`, allowlist validation, `min_sample_size >= 100`), Stage 1 temporal localization, Stage 2 parallel dimensional slicing (`concurrent.futures`), and weighted variance contribution scoring (`DimensionVarianceSlice`) across `src/config.py`, `src/investigation/drill_down.py`, `src/investigation/__init__.py`, and `tests/test_investigation.py`.
+- **Commit(s):** `98fff76cd805e031d0d6b6085effd77885a7d934`, `cfb5dd593858b0cf78bbe12381936684375a0865`
+- **Verification / Command Output:** `pytest` 29/29 passed (`tests/test_investigation.py`).
+
+### [Merge] Chunks 1 & 2 Integration into `feat/kpi-investigator-phases-2-5`
+- **Timestamp:** 2026-12-04 01:01:00 IST
+- **Delegated By:** General ai factory
+- **Assigned Bot:** `Build dev`
+- **Git Branch / Worktree:** `feat/kpi-investigator-phases-2-5` (`C:\Users\Uzer\orca\workspaces\kpi_anomaly_investigator_spec\mako`)
+- **Status:** COMPLETED
+- **Summary of Changes:** Merged `feat/chunk-1-detection` (`d236175a89a57fe1b0fc52db67d3beb7a40fa6ff`) and `feat/chunk-2-investigation` (`cfb5dd593858b0cf78bbe12381936684375a0865`) with `--no-ff` into `feat/kpi-investigator-phases-2-5`, verified the combined test suite, and updated `docs/plan.md` checkboxes for Phases 2 and 3.
+- **Commit(s):** Merge Chunk 1 `602c6e7db6c11c83278202ce48170958707a6cd2`; Merge Chunk 2 `a08c6c5a3687f9d525f9d63648bebe183e7237af`
+- **Verification / Command Output:** `pytest -v tests/test_smoke.py tests/test_detection.py tests/test_investigation.py` -> 42 passed in 4.14s (0 failures: 4/4 `test_smoke.py`, 9/9 `test_detection.py`, 29/29 `test_investigation.py`).

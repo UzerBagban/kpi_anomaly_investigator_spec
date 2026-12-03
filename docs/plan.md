@@ -16,20 +16,20 @@ This plan bridges the current scaffolding in `src/` to the full specification in
 
 ## Phase 2: Holt-Winters Statistical Detection (`src/detection/detector.py`)
 **Goal**: Replace the rolling-window stub with true seasonal modeling and `AnomalyEvent` emission.
-- [ ] Implement `statsmodels.tsa.holtwinters.ExponentialSmoothing` (with additive/multiplicative seasonality and graceful fallback when `len(series) < 2 * seasonal_periods`).
-- [ ] Compute rolling residual standard deviation ($\sigma_t$) and $|Z_t| > z\_threshold$ flagging.
-- [ ] Emit structured `AnomalyEvent` objects with severity classification (`CRITICAL`, `MAJOR`, `MINOR`).
-- [ ] Add unit tests in `tests/test_detection.py` covering synthetic seasonal series and real `kpi_stream` data from `data/kpi_metrics.db`.
+- [x] Implement `statsmodels.tsa.holtwinters.ExponentialSmoothing` (with additive/multiplicative seasonality and graceful fallback when `len(series) < 2 * seasonal_periods`).
+- [x] Compute rolling residual standard deviation ($\sigma_t$) and $|Z_t| > z\_threshold$ flagging.
+- [x] Emit structured `AnomalyEvent` objects with severity classification (`CRITICAL`, `MAJOR`, `MINOR`).
+- [x] Add unit tests in `tests/test_detection.py` covering synthetic seasonal series and real `kpi_stream` data from `data/kpi_metrics.db`.
 
 ---
 
 ## Phase 3: Safe Parallel SQL Drill-Down (`src/investigation/drill_down.py`)
 **Goal**: Execute safe, parameterized dimensional slicing and rank root causes.
-- [ ] Replace f-string SQL interpolation with parameterized queries and an explicit dimension allowlist.
-- [ ] Enforce read-only connections, `statement_timeout_seconds`, and `min_sample_size` ($N \ge 100$) filtering.
-- [ ] Implement Stage 1 (temporal localization) and Stage 2 (parallel dimensional slicing via `concurrent.futures`).
-- [ ] Compute weighted variance contribution scores and return ranked `DimensionVarianceSlice` results.
-- [ ] Add unit/integration tests in `tests/test_investigation.py` using `data/kpi_metrics.db`.
+- [x] Replace f-string SQL interpolation with parameterized queries and an explicit dimension allowlist.
+- [x] Enforce read-only connections, `statement_timeout_seconds`, and `min_sample_size` ($N \ge 100$) filtering.
+- [x] Implement Stage 1 (temporal localization) and Stage 2 (parallel dimensional slicing via `concurrent.futures`).
+- [x] Compute weighted variance contribution scores and return ranked `DimensionVarianceSlice` results.
+- [x] Add unit/integration tests in `tests/test_investigation.py` using `data/kpi_metrics.db`.
 
 ---
 
