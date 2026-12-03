@@ -168,6 +168,36 @@ class TestStage1AndStage2RealDB:
         assert "quote_currency" not in {s.dimension_name for s in slices}
         assert sum(s.variance_contribution_score for s in slices) == pytest.approx(1.0, rel=1e-6)
 
+    def test_aggregation_parity_with_kpi_stream_real_db(self):
+        engine = DrillDownEngine(
+            primary_dimensions=["region"],
+            db_path=REAL_DB_PATH,
+        )
+        res = engine.investigate_with_localization(
+            metric_id="web_request_volume",
+            incident_timestamp="2026-11-25 12:00:00",
+            lookback_hours=24,
+            top_k=10,
+        )
+        assert res.localization.incident_kpi is not None
+        total_slice_kpi = sum(s.actual_kpi for s in res.slices)
+        assert total_slice_kpi == pytest.approx(res.localization.incident_kpi, rel=1e-6)
+
+    def test_cardinality_one_dimension_real_db(self):
+        engine = DrillDownEngine(
+            primary_dimensions=["quote_currency"],
+            db_path=REAL_DB_PATH,
+        )
+        slices = engine.investigate(
+            metric_id="financial_trade_volume",
+            incident_timestamp="2026-11-26 12:00:00",
+            top_k=10,
+        )
+        assert len(slices) == 1
+        assert slices[0].dimension_name == "quote_currency"
+        assert slices[0].dimension_value == "USDT"
+        assert slices[0].variance_contribution_score == pytest.approx(1.0)
+
 
 class TestVarianceScoringAndSampleFiltering:
     def test_weighted_variance_scoring_and_ranking(self, tmp_path: Path):
@@ -219,6 +249,57 @@ class TestVarianceScoringAndSampleFiltering:
         engine = DrillDownEngine(primary_dimensions=["region"], db_path=db_path)
         with pytest.raises(ValueError, match="100"):
             engine.investigate("checkout_rate", "2026-11-25 12:00:00", min_sample_size=99)
+
+    def test_zero_denominator_and_missing_baseline_guards(self, tmp_path: Path):
+        db_file = tmp_path / "zero_guard.db"
+        conn = sqlite3.connect(db_file)
+        cur = conn.cursor()
+        cur.execute(
+            """
+            CREATE TABLE kpi_raw_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                metric_id TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                kpi_value REAL NOT NULL,
+                volume INTEGER NOT NULL,
+                dimension_1_name TEXT,
+                dimension_1_value TEXT,
+                dimension_2_name TEXT,
+                dimension_2_value TEXT,
+                dimension_3_name TEXT,
+                dimension_3_value TEXT
+            );
+            """
+        )
+        # Baseline == actual (delta = 0) AND a brand-new slice with no historical rows.
+        cur.executemany(
+            """
+            INSERT INTO kpi_raw_events (
+                timestamp, metric_id, domain, kpi_value, volume,
+                dimension_1_name, dimension_1_value,
+                dimension_2_name, dimension_2_value,
+                dimension_3_name, dimension_3_value
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("2026-11-24 12:00:00", "checkout_rate", "commerce", 50.0, 200, "region", "EMEA", None, None, None, None),
+                ("2026-11-25 12:00:00", "checkout_rate", "commerce", 50.0, 200, "region", "EMEA", None, None, None, None),
+                ("2026-11-25 12:00:00", "checkout_rate", "commerce", 75.0, 150, "region", "NEW_REGION", None, None, None, None),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        engine = DrillDownEngine(primary_dimensions=["region"], db_path=str(db_file))
+        slices = engine.investigate("checkout_rate", "2026-11-25 12:00:00", top_k=10)
+        assert len(slices) == 2
+        assert all(s.delta == 0.0 for s in slices)
+        assert all(s.variance_contribution_score == 0.0 for s in slices)
+
+        # Empty result when no slices pass HAVING SUM(volume) >= 100
+        empty_slices = engine.investigate("checkout_rate", "2026-11-25 12:00:00", min_sample_size=500)
+        assert empty_slices == []
 
 
 class TestReadOnlyAndTimeoutEnforcement:

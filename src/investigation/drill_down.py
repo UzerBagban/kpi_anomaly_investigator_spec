@@ -20,18 +20,7 @@ _MIN_SUPPORT_FLOOR = 100
 _PROGRESS_HANDLER_STEPS = 1000
 
 DEFAULT_ALLOWED_DIMENSIONS: FrozenSet[str] = frozenset(
-    {
-        "region",
-        "device_type",
-        "traffic_type",
-        "asset_symbol",
-        "asset_category",
-        "quote_currency",
-        "client_os",
-        "payment_gateway",
-        "customer_tier",
-        "client_version",
-    }
+    config.investigation.allowed_dimensions
 )
 
 
@@ -337,16 +326,20 @@ class DrillDownEngine:
                 WHEN dimension_2_name = ? THEN dimension_2_value
                 WHEN dimension_3_name = ? THEN dimension_3_value
             END AS dimension_value,
-            SUM(volume) AS volume,
-            AVG(kpi_value) AS actual_kpi
+            COALESCE(SUM(volume), 0) AS volume,
+            SUM(kpi_value) AS actual_kpi
         FROM kpi_raw_events
         WHERE metric_id = ?
           AND timestamp >= ?
           AND (dimension_1_name = ? OR dimension_2_name = ? OR dimension_3_name = ?)
+          AND CASE
+                WHEN dimension_1_name = ? THEN dimension_1_value
+                WHEN dimension_2_name = ? THEN dimension_2_value
+                WHEN dimension_3_name = ? THEN dimension_3_value
+              END IS NOT NULL
           {filter_sql}
         GROUP BY dimension_value
-        HAVING dimension_value IS NOT NULL
-           AND COALESCE(SUM(volume), 0) >= ?
+        HAVING COALESCE(SUM(volume), 0) >= ?
         ORDER BY volume DESC
         LIMIT ?;
         """
@@ -356,6 +349,9 @@ class DrillDownEngine:
             safe_dim,
             safe_metric,
             safe_time,
+            safe_dim,
+            safe_dim,
+            safe_dim,
             safe_dim,
             safe_dim,
             safe_dim,
@@ -479,58 +475,59 @@ class DrillDownEngine:
     ) -> Tuple[str, Tuple[Any, ...]]:
         filter_sql, filter_params = self._build_filter_clause(filters)
 
+        # Aggregate raw events to hourly (bucket, dimension_value) sums first so slice
+        # totals match kpi_stream's SUM(kpi_value) / SUM(volume) aggregation grain.
         query = f"""
-        WITH same_hour_baseline AS (
+        WITH hourly_slices AS (
             SELECT
+                strftime('%Y-%m-%d %H:00:00', timestamp) AS time_bucket,
                 CASE
                     WHEN dimension_1_name = ? THEN dimension_1_value
                     WHEN dimension_2_name = ? THEN dimension_2_value
                     WHEN dimension_3_name = ? THEN dimension_3_value
                 END AS dimension_value,
-                AVG(kpi_value) AS expected_kpi
-            FROM kpi_raw_events
-            WHERE metric_id = ?
-              AND timestamp >= ?
-              AND timestamp < ?
-              AND strftime('%H', timestamp) = strftime('%H', ?)
-              AND (dimension_1_name = ? OR dimension_2_name = ? OR dimension_3_name = ?)
-              {filter_sql}
-            GROUP BY dimension_value
-        ),
-        overall_baseline AS (
-            SELECT
-                CASE
-                    WHEN dimension_1_name = ? THEN dimension_1_value
-                    WHEN dimension_2_name = ? THEN dimension_2_value
-                    WHEN dimension_3_name = ? THEN dimension_3_value
-                END AS dimension_value,
-                AVG(kpi_value) AS expected_kpi
-            FROM kpi_raw_events
-            WHERE metric_id = ?
-              AND timestamp >= ?
-              AND timestamp < ?
-              AND (dimension_1_name = ? OR dimension_2_name = ? OR dimension_3_name = ?)
-              {filter_sql}
-            GROUP BY dimension_value
-        ),
-        current_stats AS (
-            SELECT
-                CASE
-                    WHEN dimension_1_name = ? THEN dimension_1_value
-                    WHEN dimension_2_name = ? THEN dimension_2_value
-                    WHEN dimension_3_name = ? THEN dimension_3_value
-                END AS dimension_value,
-                AVG(kpi_value) AS actual_kpi,
-                COALESCE(SUM(volume), 0) AS volume
+                SUM(kpi_value) AS hourly_kpi,
+                COALESCE(SUM(volume), 0) AS hourly_volume
             FROM kpi_raw_events
             WHERE metric_id = ?
               AND timestamp >= ?
               AND timestamp <= ?
               AND (dimension_1_name = ? OR dimension_2_name = ? OR dimension_3_name = ?)
+              AND CASE
+                    WHEN dimension_1_name = ? THEN dimension_1_value
+                    WHEN dimension_2_name = ? THEN dimension_2_value
+                    WHEN dimension_3_name = ? THEN dimension_3_value
+                  END IS NOT NULL
               {filter_sql}
+            GROUP BY time_bucket, dimension_value
+        ),
+        same_hour_baseline AS (
+            SELECT
+                dimension_value,
+                AVG(hourly_kpi) AS expected_kpi
+            FROM hourly_slices
+            WHERE time_bucket < strftime('%Y-%m-%d %H:00:00', ?)
+              AND strftime('%H', time_bucket) = strftime('%H', ?)
             GROUP BY dimension_value
-            HAVING dimension_value IS NOT NULL
-               AND COALESCE(SUM(volume), 0) >= ?
+        ),
+        overall_baseline AS (
+            SELECT
+                dimension_value,
+                AVG(hourly_kpi) AS expected_kpi
+            FROM hourly_slices
+            WHERE time_bucket < strftime('%Y-%m-%d %H:00:00', ?)
+            GROUP BY dimension_value
+        ),
+        current_stats AS (
+            SELECT
+                dimension_value,
+                AVG(hourly_kpi) AS actual_kpi,
+                COALESCE(SUM(hourly_volume), 0) AS volume
+            FROM hourly_slices
+            WHERE time_bucket >= strftime('%Y-%m-%d %H:00:00', ?)
+              AND time_bucket <= strftime('%Y-%m-%d %H:00:00', ?)
+            GROUP BY dimension_value
+            HAVING COALESCE(SUM(hourly_volume), 0) >= ?
         )
         SELECT
             c.dimension_value,
@@ -547,40 +544,28 @@ class DrillDownEngine:
         """
 
         params: Tuple[Any, ...] = (
-            # same_hour_baseline
+            # hourly_slices
             dimension,
             dimension,
             dimension,
             metric_id,
             baseline_start,
-            incident_start,
-            incident_start,
-            dimension,
-            dimension,
-            dimension,
-            *filter_params,
-            # overall_baseline
-            dimension,
-            dimension,
-            dimension,
-            metric_id,
-            baseline_start,
-            incident_start,
-            dimension,
-            dimension,
-            dimension,
-            *filter_params,
-            # current_stats
-            dimension,
-            dimension,
-            dimension,
-            metric_id,
-            incident_start,
             incident_end,
             dimension,
             dimension,
             dimension,
+            dimension,
+            dimension,
+            dimension,
             *filter_params,
+            # same_hour_baseline
+            incident_start,
+            incident_start,
+            # overall_baseline
+            incident_start,
+            # current_stats
+            incident_start,
+            incident_end,
             min_sample_size,
             # outer limit
             int(limit),
