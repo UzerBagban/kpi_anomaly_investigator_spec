@@ -19,6 +19,18 @@ class InvestigationConfig:
     primary_dimensions: List[str] = field(default_factory=lambda: [
         "region", "client_os", "payment_gateway", "customer_tier", "client_version"
     ])
+    allowed_dimensions: List[str] = field(default_factory=lambda: [
+        "region",
+        "device_type",
+        "traffic_type",
+        "asset_symbol",
+        "asset_category",
+        "quote_currency",
+        "client_os",
+        "payment_gateway",
+        "customer_tier",
+        "client_version",
+    ])
 
 @dataclass
 class AppConfig:
