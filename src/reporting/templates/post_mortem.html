@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Executive Incident Post-Mortem — {{ incident.metric_name | default(incident.metric_id | default('KPI Anomaly')) }}</title>
+  <style>
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-code: #0f172a;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --text-code: #e2e8f0;
+      --border-light: #e2e8f0;
+      --border-medium: #cbd5e1;
+      --accent-navy: #1e3a8a;
+      --accent-blue: #2563eb;
+      --accent-tint: #eff6ff;
+      --critical-bg: #fee2e2;
+      --critical-text: #991b1b;
+      --critical-border: #fca5a5;
+      --major-bg: #ffedd5;
+      --major-text: #9a3412;
+      --major-border: #fdba74;
+      --minor-bg: #dbeafe;
+      --minor-text: #1e40af;
+      --minor-border: #93c5fd;
+      --neutral-bg: #f1f5f9;
+      --neutral-text: #334155;
+      --neutral-border: #cbd5e1;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 32px 20px 48px;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .report-container {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 24px 28px;
+    }
+
+    /* Section 1: Incident Header */
+    .report-header {
+      border-top: 4px solid var(--accent-navy);
+      box-shadow: var(--shadow-md);
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-blue);
+      margin: 0 0 6px;
+    }
+
+    .header-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text-primary);
+    }
+
+    .metric-id-tag {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: 6px;
+      vertical-align: middle;
+    }
+
+    .severity-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid var(--neutral-border);
+      background-color: var(--neutral-bg);
+      color: var(--neutral-text);
+      white-space: nowrap;
+    }
+
+    .severity-critical {
+      background-color: var(--critical-bg);
+      color: var(--critical-text);
+      border-color: var(--critical-border);
+    }
+
+    .severity-major {
+      background-color: var(--major-bg);
+      color: var(--major-text);
+      border-color: var(--major-border);
+    }
+
+    .severity-minor {
+      background-color: var(--minor-bg);
+      color: var(--minor-text);
+      border-color: var(--minor-border);
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 24px;
+      padding: 12px 16px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .meta-item strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+      word-break: break-word;
+    }
+
+    .kpi-subtext {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .impact-callout {
+      border-left: 4px solid var(--accent-blue);
+      background-color: var(--accent-tint);
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+      padding: 12px 16px;
+      color: var(--text-primary);
+    }
+
+    .impact-callout-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent-navy);
+      margin-bottom: 4px;
+    }
+
+    .impact-callout p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    /* Section Headings */
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin: 0 0 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .section-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      background-color: var(--accent-tint);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* Section 2: Executive Summary */
+    .summary-list {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .summary-list li {
+      color: var(--text-secondary);
+      font-size: 14.5px;
+      line-height: 1.6;
+    }
+
+    /* Charts */
+    .chart-figure {
+      margin: 0 0 20px;
+      padding: 12px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      text-align: center;
+      break-inside: avoid;
+    }
+
+    .chart-figure img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto;
+      border-radius: 4px;
+    }
+
+    .chart-caption {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    thead th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      background-color: var(--bg-subtle);
+      border-top: 1px solid var(--border-light);
+      border-bottom: 1px solid var(--border-medium);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-light);
+      color: var(--text-secondary);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background-color: #fafbfd;
+    }
+
+    .num-col {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .priority-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      background-color: var(--accent-tint);
+      color: var(--accent-navy);
+      border: 1px solid #bfdbfe;
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      padding: 20px;
+      text-align: center;
+      background-color: var(--bg-subtle);
+      border: 1px dashed var(--border-medium);
+      border-radius: var(--radius-md);
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Section 6: Provenance */
+    .provenance-meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .provenance-meta-item {
+      padding: 10px 14px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+    }
+
+    .provenance-meta-item .label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .provenance-meta-item .value {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .query-block {
+      margin-bottom: 16px;
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      break-inside: avoid;
+    }
+
+    .query-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .query-label {
+      padding: 8px 14px;
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-light);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .query-code-group {
+      padding: 12px 14px;
+      background-color: var(--bg-code);
+      color: var(--text-code);
+    }
+
+    .query-sublabel {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      margin: 0 0 4px;
+    }
+
+    .query-code-group pre {
+      margin: 0 0 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .query-code-group pre:last-child {
+      margin-bottom: 0;
+    }
+
+    .report-footer {
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      padding-top: 4px;
+    }
+
+    @media print {
+      body {
+        background-color: #ffffff;
+        padding: 0;
+      }
+      .card {
+        box-shadow: none;
+        border: 1px solid #cbd5e1;
+      }
+      .kpi-card, .chart-figure, .query-block {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="report-container">
+    <!-- Section 1: Incident Header -->
+    {% set sev = (incident.severity | default('MINOR')) | string %}
+    {% set sev_upper = sev | upper %}
+    {% set sev_class = 'severity-critical' if sev_upper == 'CRITICAL' else ('severity-major' if sev_upper == 'MAJOR' else ('severity-minor' if sev_upper == 'MINOR' else '')) %}
+    <header class="card report-header">
+      <div class="header-top">
+        <div>
+          <p class="eyebrow">KPI Anomaly Investigator &middot; Executive Post-Mortem</p>
+          <h1 class="header-title">
+            {{ incident.metric_name | default(incident.metric_id | default('Unknown Metric')) }}
+            {% if incident.metric_id is defined and incident.metric_id %}
+              <span class="metric-id-tag">{{ incident.metric_id }}</span>
+            {% endif %}
+          </h1>
+        </div>
+        <span class="severity-badge {{ sev_class }}">{{ sev_upper }}</span>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-item">
+          <strong>Domain:</strong> {{ incident.domain | default('N/A') }}
+        </div>
+        <div class="meta-item">
+          <strong>Detected (UTC):</strong> <span class="mono">{{ incident.timestamp | default('N/A') }}</span>
+        </div>
+        <div class="meta-item">
+          <strong>Incident Window:</strong>
+          <span class="mono">{{ incident.incident_start | default('N/A') }}</span>
+          &rarr;
+          <span class="mono">{{ incident.incident_end | default('N/A') }}</span>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Actual</div>
+          <div class="kpi-value">
+            {%- if incident.actual_formatted is defined and incident.actual_formatted is not none -%}
+              {{ incident.actual_formatted }}
+            {%- elif incident.actual_value is defined and incident.actual_value is not none -%}
+              {{ incident.actual_value }}
+            {%- elif incident.actual is defined and incident.actual is not none -%}
+              {{ incident.actual }}
+            {%- elif actual_formatted is defined and actual_formatted is not none -%}
+              {{ actual_formatted }}
+            {%- else -%}
+              N/A
+            {%- endif -%}
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Expected</div>
+          <div class="kpi-value">
+            {%- if incident.expected_formatted is defined and incident.expected_formatted is not none -%}
+              {{ incident.expected_formatted }}
+            {%- elif incident.expected_value is defined and incident.expected_value is not none -%}
+              {{ incident.expected_value }}
+            {%- elif incident.expected is defined and incident.expected is not none -%}
+              {{ incident.expected }}
+            {%- elif expected_formatted is defined and expected_formatted is not none -%}
+              {{ expected_formatted }}
+            {%- else -%}
+              N/A
+            {%- endif -%}
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Delta %</div>
+          <div class="kpi-value">
+            {%- if incident.delta_pct_formatted is defined and incident.delta_pct_formatted is not none -%}
+              {{ incident.delta_pct_formatted }}
+            {%- elif incident.delta_formatted is defined and incident.delta_formatted is not none -%}
+              {{ incident.delta_formatted }}
+            {%- elif incident.delta_pct is defined and incident.delta_pct is not none -%}
+              {{ incident.delta_pct }}%
+            {%- elif incident.delta_percent is defined and incident.delta_percent is not none -%}
+              {{ incident.delta_percent }}%
+            {%- elif delta_pct_formatted is defined and delta_pct_formatted is not none -%}
+              {{ delta_pct_formatted }}
+            {%- else -%}
+              N/A
+            {%- endif -%}
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Peak Z-Score</div>
+          <div class="kpi-value">
+            {%- if incident.peak_z_score is defined and incident.peak_z_score is not none -%}
+              {{ incident.peak_z_score }}
+            {%- elif incident.z_score is defined and incident.z_score is not none -%}
+              {{ incident.z_score }}
+            {%- elif incident.z_threshold is defined and incident.z_threshold is not none -%}
+              {{ incident.z_threshold }}
+            {%- else -%}
+              N/A
+            {%- endif -%}
+          </div>
+          {% if incident.z_threshold is defined and incident.z_threshold is not none %}
+            <div class="kpi-subtext">Threshold: &plusmn;{{ incident.z_threshold }}&sigma;</div>
+          {% endif %}
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Volume</div>
+          <div class="kpi-value">
+            {%- if incident.total_volume_formatted is defined and incident.total_volume_formatted is not none -%}
+              {{ incident.total_volume_formatted }}
+            {%- elif incident.total_volume is defined and incident.total_volume is not none -%}
+              {{ incident.total_volume }}
+            {%- else -%}
+              N/A
+            {%- endif -%}
+          </div>
+        </div>
+      </div>
+
+      {% set impact_note = business_impact_note if (business_impact_note is defined and business_impact_note) else (incident.business_impact_note if (incident.business_impact_note is defined and incident.business_impact_note) else '') %}
+      {% if impact_note %}
+        <div class="impact-callout">
+          <div class="impact-callout-label">Business Impact Note</div>
+          <p>{{ impact_note }}</p>
+        </div>
+      {% endif %}
+    </header>
+
+    <!-- Section 2: Executive Summary -->
+    <section class="card" aria-labelledby="section-exec-summary">
+      <div class="section-header">
+        <span class="section-num">02</span>
+        <h2 class="section-title" id="section-exec-summary">Executive Summary</h2>
+      </div>
+      {% if executive_summary is defined and executive_summary %}
+        <ul class="summary-list">
+          {% for sentence in executive_summary %}
+            <li>{{ sentence }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state">No executive summary statements were generated for this incident.</div>
+      {% endif %}
+    </section>
+
+    <!-- Section 3: Statistical Proof & Baselines -->
+    <section class="card" aria-labelledby="section-statistical-proof">
+      <div class="section-header">
+        <span class="section-num">03</span>
+        <h2 class="section-title" id="section-statistical-proof">Statistical Proof &amp; Baselines</h2>
+      </div>
+
+      {% if timeseries_chart_data_uri is defined and timeseries_chart_data_uri %}
+        <figure class="chart-figure">
+          <img src="{{ timeseries_chart_data_uri }}" alt="Time-series baseline and corridor chart">
+          <figcaption class="chart-caption">Observed KPI telemetry against Holt-Winters baseline and statistical anomaly corridor.</figcaption>
+        </figure>
+      {% endif %}
+
+      {% if statistical_summary is defined and statistical_summary %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Statistical Metric</th>
+                <th class="num-col">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in statistical_summary %}
+                <tr>
+                  <td>{{ row.label }}</td>
+                  <td class="num-col mono">{{ row.value }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">No statistical baseline summary rows available.</div>
+      {% endif %}
+    </section>
+
+    <!-- Section 4: Root Cause Analysis -->
+    <section class="card" aria-labelledby="section-root-cause">
+      <div class="section-header">
+        <span class="section-num">04</span>
+        <h2 class="section-title" id="section-root-cause">Root Cause Analysis</h2>
+      </div>
+
+      {% if pareto_chart_data_uri is defined and pareto_chart_data_uri %}
+        <figure class="chart-figure">
+          <img src="{{ pareto_chart_data_uri }}" alt="Dimensional Pareto chart">
+          <figcaption class="chart-caption">Ranked dimensional variance attribution and cumulative contribution share.</figcaption>
+        </figure>
+      {% endif %}
+
+      {% if slices is defined and slices %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>Segment Value</th>
+                <th class="num-col">Expected</th>
+                <th class="num-col">Actual</th>
+                <th class="num-col">Delta</th>
+                <th class="num-col">Volume</th>
+                <th class="num-col">Variance Share</th>
+                <th class="num-col">Cumulative Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in slices %}
+                {% set var_str = s.variance_share_pct | string %}
+                {% set cum_str = s.cumulative_share_pct | string %}
+                <tr>
+                  <td class="mono">{{ s.dimension_name }}</td>
+                  <td><strong>{{ s.dimension_value }}</strong></td>
+                  <td class="num-col">{{ s.expected_formatted }}</td>
+                  <td class="num-col">{{ s.actual_formatted }}</td>
+                  <td class="num-col">{{ s.delta_formatted }}</td>
+                  <td class="num-col">{{ s.volume_formatted }}</td>
+                  <td class="num-col">{{ var_str if var_str.endswith('%') else var_str ~ '%' }}</td>
+                  <td class="num-col">{{ cum_str if cum_str.endswith('%') else cum_str ~ '%' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">No dimensional slices met the minimum sample-size or variance attribution criteria for this incident window.</div>
+      {% endif %}
+    </section>
+
+    <!-- Section 5: Causal Attribution & Prioritized Action Items -->
+    <section class="card" aria-labelledby="section-action-items">
+      <div class="section-header">
+        <span class="section-num">05</span>
+        <h2 class="section-title" id="section-action-items">Causal Attribution &amp; Prioritized Action Items</h2>
+      </div>
+
+      {% if action_items is defined and action_items %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Priority</th>
+                <th>Owner</th>
+                <th>Recommended Action</th>
+                <th>Grounded Evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in action_items %}
+                <tr>
+                  <td><span class="priority-pill">{{ item.priority }}</span></td>
+                  <td><strong>{{ item.owner }}</strong></td>
+                  <td>{{ item.action }}</td>
+                  <td>{{ item.evidence }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">No prioritized remediation actions were recorded.</div>
+      {% endif %}
+    </section>
+
+    <!-- Section 6: Query & Data Provenance Appendix -->
+    <footer class="card" aria-labelledby="section-provenance">
+      <div class="section-header">
+        <span class="section-num">06</span>
+        <h2 class="section-title" id="section-provenance">Query &amp; Data Provenance Appendix</h2>
+      </div>
+
+      <div class="provenance-meta">
+        <div class="provenance-meta-item">
+          <div class="label">Data Source</div>
+          <div class="value">{{ provenance.data_source if (provenance is defined and provenance.data_source is defined and provenance.data_source) else 'N/A' }}</div>
+        </div>
+        <div class="provenance-meta-item">
+          <div class="label">Minimum Sample Size</div>
+          <div class="value">{{ provenance.min_sample_size if (provenance is defined and provenance.min_sample_size is defined and provenance.min_sample_size is not none) else 'N/A' }}</div>
+        </div>
+        <div class="provenance-meta-item">
+          <div class="label">Generated At (UTC)</div>
+          <div class="value">{{ provenance.generated_at_utc if (provenance is defined and provenance.generated_at_utc is defined and provenance.generated_at_utc) else 'N/A' }}</div>
+        </div>
+      </div>
+
+      {% if provenance is defined and provenance.executed_queries is defined and provenance.executed_queries %}
+        {% for q in provenance.executed_queries %}
+          <div class="query-block">
+            <div class="query-label">{{ q.label }}</div>
+            <div class="query-code-group">
+              <div class="query-sublabel">SQL Statement</div>
+              <pre><code>{{ q.sql }}</code></pre>
+              <div class="query-sublabel">Bound Parameters</div>
+              <pre><code>{{ q.params }}</code></pre>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state">No executed SQL queries were logged in the provenance appendix.</div>
+      {% endif %}
+    </footer>
+
+    <div class="report-footer">
+      Generated by KPI Anomaly Investigator &middot; Automated Statistical &amp; Dimensional Post-Mortem
+    </div>
+  </main>
+</body>
+</html>
