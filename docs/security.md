@@ -9,10 +9,9 @@ This document outlines the security posture, SQL execution guardrails, data priv
 Because the Investigation Agent constructs and executes analytical SQL queries (`src/investigation/drill_down.py`), strict sandboxing is required:
 
 1. **Parameterized Queries & Identifier Allowlisting**:
-   - **Current Gap**: `DrillDownEngine.generate_slicing_query` currently interpolates `metric_name`, `dimension`, and `time_window` via Python f-strings (`WHERE metric_name = '{metric_name}'`).
-   - **Required Fix**: Use bound SQL parameters (`?` for SQLite / `:param` for SQLAlchemy) for all filter values, and validate column/dimension names against an explicit allowlist (`InvestigationConfig.primary_dimensions` or `dimension_1_value`..`dimension_3_value`).
+   - **Implemented Control**: `DrillDownEngine.generate_slicing_query` uses bound SQL parameters (`?`) for all filter values and validates `metric_id`, `timestamp`, and dimension names against strict allowlists (`InvestigationConfig.primary_dimensions` / `allowed_dimensions`) and identifier regexes.
 2. **Read-Only Execution**:
-   - Execute all investigation queries inside read-only transactions (`SET TRANSACTION READ ONLY` on PostgreSQL, or `file:...?mode=ro` URI on SQLite) against read-replicas or analytics warehouses.
+   - **Implemented Control**: SQLite investigation connections enforce `?mode=ro` URI mode, `PRAGMA query_only = ON;` (including on externally supplied connections), and `set_progress_handler` timeout cancellation (`STATEMENT_TIMEOUT_SECONDS`). Production PostgreSQL deployments should additionally enforce `SET TRANSACTION READ ONLY` against read-replicas.
 3. **Resource & Timeout Limits**:
    - Enforce `STATEMENT_TIMEOUT_SECONDS` (default `30` in `src/config.py`) and `LIMIT` clauses to prevent runaway scans or production DB degradation.
 4. **Dimensional Cardinality Pruning**:

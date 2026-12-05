@@ -135,13 +135,15 @@ class DrillDownEngine:
             raise ValueError("max_drilldown_dimensions must be >= 1.")
         self.max_drilldown_dimensions: int = int(resolved_max_dims)
 
+        if isinstance(statement_timeout_seconds, bool):
+            raise ValueError("statement_timeout_seconds must be a positive finite number.")
         resolved_timeout = (
             float(config.investigation.statement_timeout_seconds)
             if statement_timeout_seconds is None
             else float(statement_timeout_seconds)
         )
-        if resolved_timeout <= 0:
-            raise ValueError("statement_timeout_seconds must be > 0.")
+        if not math.isfinite(resolved_timeout) or resolved_timeout <= 0:
+            raise ValueError("statement_timeout_seconds must be > 0 and finite.")
         self.statement_timeout_seconds: float = resolved_timeout
 
         if max_workers < 1:
@@ -281,6 +283,8 @@ class DrillDownEngine:
             return 0
 
         try:
+            if not owns_conn:
+                active_conn.execute("PRAGMA query_only = ON;")
             active_conn.set_progress_handler(_progress_check, _PROGRESS_HANDLER_STEPS)
             cursor = active_conn.execute(query, params)
             return cursor.fetchall()

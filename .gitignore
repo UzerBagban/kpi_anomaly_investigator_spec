@@ -10,6 +10,13 @@ env/
 
 # Environment & Secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Generated Reports
+reports/
 
 # OS / Editor
 .DS_Store

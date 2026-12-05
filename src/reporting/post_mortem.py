@@ -107,6 +107,12 @@ def _truncate_label(label: str, max_len: int = _MAX_CHART_LABEL_LEN) -> str:
     return label[: max_len - 3] + "..."
 
 
+def _escape_markdown_cell(value: Any) -> str:
+    """Escapes pipes and line breaks so untrusted values cannot break Markdown tables."""
+    text = str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return text.replace("|", "\\|")
+
+
 def _short_timestamp_label(raw: Any) -> str:
     text = str(raw)
     if len(text) >= 16 and text[4:5] == "-" and text[7:8] == "-":
@@ -1239,7 +1245,9 @@ class PostMortemGenerator:
             lines.append("| Statistical Metric | Value |")
             lines.append("| :--- | ---: |")
             for row in context["statistical_summary"]:
-                lines.append(f"| {row['label']} | {row['value']} |")
+                lines.append(
+                    f"| {_escape_markdown_cell(row['label'])} | {_escape_markdown_cell(row['value'])} |"
+                )
         else:
             lines.append("No statistical baseline summary rows available.")
 
@@ -1258,9 +1266,10 @@ class PostMortemGenerator:
             lines.append("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
             for s in context["slices"]:
                 lines.append(
-                    f"| {s['dimension_name']} | {s['dimension_value']} | {s['expected_formatted']} | "
-                    f"{s['actual_formatted']} | {s['delta_formatted']} | {s['volume_formatted']} | "
-                    f"{s['variance_share_pct']} | {s['cumulative_share_pct']} |"
+                    f"| {_escape_markdown_cell(s['dimension_name'])} | {_escape_markdown_cell(s['dimension_value'])} | "
+                    f"{_escape_markdown_cell(s['expected_formatted'])} | {_escape_markdown_cell(s['actual_formatted'])} | "
+                    f"{_escape_markdown_cell(s['delta_formatted'])} | {_escape_markdown_cell(s['volume_formatted'])} | "
+                    f"{_escape_markdown_cell(s['variance_share_pct'])} | {_escape_markdown_cell(s['cumulative_share_pct'])} |"
                 )
         else:
             lines.append(
@@ -1273,7 +1282,8 @@ class PostMortemGenerator:
             lines.append("| :--- | :--- | :--- | :--- |")
             for item in context["action_items"]:
                 lines.append(
-                    f"| {item['priority']} | {item['owner']} | {item['action']} | {item['evidence']} |"
+                    f"| {_escape_markdown_cell(item['priority'])} | {_escape_markdown_cell(item['owner'])} | "
+                    f"{_escape_markdown_cell(item['action'])} | {_escape_markdown_cell(item['evidence'])} |"
                 )
         else:
             lines.append("No prioritized remediation actions were recorded.")

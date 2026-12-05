@@ -180,3 +180,12 @@ Source plans: `docs/plan.md`, `docs/prds.md`, `docs/testing.md`, `docs/security.
     4. `docs/security.md` stale SQLi gap note & unwired `postgres_url`
 - **Commit(s):** Read-only audit (no repo files modified during audit); recorded in this `logs/orchestration_log.md` entry commit.
 - **Verification / Command Output:** Confirmed `git status` clean (no repo files modified during audit).
+
+### [Post-Audit] Security Hardening, Local CLI Verification, Worktree Cleanup & Merge to `main`
+- **Timestamp:** 2026-12-06 00:47:00 IST
+- **Actor:** Coordinator (`mako`)
+- **Git Branch / Worktree:** `feat/kpi-investigator-phases-2-5` -> `main`
+- **Status:** COMPLETED
+- **Summary of Changes:**
+  - Applied all 6 Low-severity hardenings from Chunk 6: `math.isfinite` / `bool` guard on `statement_timeout_seconds` and `PRAGMA query_only = ON` for external connections in `src/investigation/drill_down.py`; Markdown table cell escaping (`_escape_markdown_cell`) in `src/reporting/post_mortem.py`; `.gitignore` expansion (`.env.*`, `!.env.example`, `*.pem`, `*.key`, `reports/`); strict timestamp/bounds/no-redirect validation in `src/data/scraper.py`; `jinja2>=3.1.6` in `requirements.txt` + `requirements.lock`; updated `docs/security.md`; added 10 regression tests in `tests/test_security_hardening.py`.
+- **Verification / Command Output:** `pytest -q` -> **85 passed in 87.10s**; `python -m tests.test_smoke` -> `All smoke tests passed successfully!`; `python -m src.main --metric web_request_volume --json` -> `INCIDENT_INVESTIGATED` in `3.8723s` with 6 artifacts under `reports/`.
