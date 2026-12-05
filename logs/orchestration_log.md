@@ -20,6 +20,7 @@
 | `2026-12-04T01:01:00+05:30` | `Build dev` | Chunks 1 & 2 Merged | Merged `feat/chunk-1-detection` (`602c6e7db6c11c83278202ce48170958707a6cd2`) and `feat/chunk-2-investigation` (`a08c6c5a3687f9d525f9d63648bebe183e7237af`) into `feat/kpi-investigator-phases-2-5`; combined `pytest -v` 42/42 passed. |
 | `2026-12-04T01:05:48+05:30` | `Webdash dev` | Chunk 3A Completed | Added standalone responsive Jinja2 HTML/CSS template `src/reporting/templates/post_mortem.html` (commit `d9c78defd91fbacf6a8e3e851abda7ac68592cfe`) validated under `StrictUndefined` and `autoescape=True`. |
 | `2026-12-04T01:12:00+05:30` | `Bi analytics dev` | Chunk 3B Completed | Implemented `PostMortemGenerator` (`src/reporting/post_mortem.py`), `PostMortemArtifacts` export (`src/reporting/__init__.py`), and `tests/test_reporting.py`; full `pytest -v` 61/61 passed. |
+| `2026-12-06T00:24:00+05:30` | `Build dev` | Chunk 4 Completed | Implemented Phase 5 orchestration (`src/orchestration/coordinator.py`), CLI (`src/main.py`), E2E tests (`tests/test_e2e.py`), and checked off Phase 5 in `docs/plan.md` (commit `9ed12d095c53123293495fa4b9870fb652e0ce15`); full `pytest -v` 75/75 passed, `python -m tests.test_smoke` passed. |
 
 ---
 
@@ -114,3 +115,17 @@ Source plans: `docs/plan.md`, `docs/prds.md`, `docs/testing.md`, `docs/security.
 - **Summary of Changes:** Implemented `PostMortemGenerator` and `PostMortemArtifacts` in `src/reporting/post_mortem.py` (exported in `src/reporting/__init__.py`) with strict path-traversal/slug validation, two-panel time-series + ±Z corridor plots, Pareto charts with top-N + `"Other (Tail)"` grouping and empty-slice fallback, grounded 6-section Markdown, Jinja2 autoescaped HTML with base64 PNG URIs, and ReportLab PDF generation (`SimpleDocTemplate`, `Table(repeatRows=1)`, scaled `Image`s, `xml.sax.saxutils.escape`). Added comprehensive unit, real-DB integration, XSS escaping, and path-traversal tests in `tests/test_reporting.py`, and checked off Phase 4 in `docs/plan.md`.
 - **Commit(s):** See `feat/kpi-investigator-phases-2-5` commit following `d9c78de`.
 - **Verification / Command Output:** `pytest tests/test_reporting.py tests/test_smoke.py -v` -> 23 passed in 8.24s (19/19 `test_reporting.py`, 4/4 `test_smoke.py`); `pytest -v` -> 61 passed in 9.33s (9/9 `test_detection.py`, 29/29 `test_investigation.py`, 19/19 `test_reporting.py`, 4/4 `test_smoke.py`).
+
+### [Chunk 4] Phase 5 — End-to-End Orchestration & CLI
+- **Timestamp:** 2026-12-06 00:24:00 IST
+- **Delegated By:** General ai factory
+- **Assigned Bot:** `Build dev` (`orca_session_id:bb91e0dd-e593-42eb-a52c-2585a2a17b9b`)
+- **Git Branch / Worktree:** `feat/kpi-investigator-phases-2-5` (`C:\Users\Uzer\orca\workspaces\kpi_anomaly_investigator_spec\mako`)
+- **Status:** COMPLETED
+- **Summary of Changes:**
+  - Modified `src/orchestration/coordinator.py`: preserved `IncidentCoordinator.process_incident` backward compatibility and implemented `investigate_metric` (read-only parameterized `kpi_stream` load, `AnomalyDetector` fit/extraction, peak-severity/`|Z|` selection, `NO_ANOMALY` handling, allowlisted `kpi_raw_events` dimension discovery, `DrillDownEngine.investigate_with_localization`, `PostMortemGenerator` multi-format/chart rendering, and structured JSON audit logging + `*_audit.json` persistence).
+  - Created `src/main.py`: added CLI entrypoint (`python -m src.main --metric <id>`) supporting `--db-path`, `--output-dir`, `--formats`, `--z-threshold`, `--seasonal`, `--dimensions`, `--min-sample-size`, `--top-k`, `--slug`, `--json`, and `--verbose` with strict input validation and clean non-traceback exit codes.
+  - Created `tests/test_e2e.py`: added 14 E2E integration and CLI subprocess tests covering `web_request_volume`, `financial_trade_volume`, artifact/chart/XSS/PDF verification, structured audit logs, `NO_ANOMALY` handling, backward compatibility, and invalid-input rejection.
+  - Modified `docs/plan.md`: checked off Phase 5 completion items.
+- **Commit(s):** `9ed12d095c53123293495fa4b9870fb652e0ce15` (implementation, tests, `docs/plan.md`), followed by this `logs/orchestration_log.md` entry commit.
+- **Verification / Command Output:** `pytest -v` -> 75 passed in 45.92s (9/9 `tests/test_detection.py`, 14/14 `tests/test_e2e.py`, 29/29 `tests/test_investigation.py`, 19/19 `tests/test_reporting.py`, 4/4 `tests/test_smoke.py`); `python -m tests.test_smoke` -> `All smoke tests passed successfully!`.
