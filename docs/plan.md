@@ -46,6 +46,6 @@ This plan bridges the current scaffolding in `src/` to the full specification in
 
 ## Phase 5: End-to-End Orchestration & CLI (`src/orchestration/coordinator.py`)
 **Goal**: Wire all four agents into an automated pipeline.
-- [ ] Update `IncidentCoordinator` to run `AnomalyDetector` → `DrillDownEngine` → `PostMortemGenerator` against `kpi_stream` and `kpi_raw_events`.
-- [ ] Add a CLI entrypoint (e.g., `python -m src.main --metric web_request_volume`) for end-to-end runs.
-- [ ] Add end-to-end integration tests in `tests/test_e2e.py` verifying detection, attribution, and report artifacts.
+- [x] Update `IncidentCoordinator` to run `AnomalyDetector` → `DrillDownEngine` → `PostMortemGenerator` against `kpi_stream` and `kpi_raw_events`.
+- [x] Add a CLI entrypoint (e.g., `python -m src.main --metric web_request_volume`) for end-to-end runs.
+- [x] Add end-to-end integration tests in `tests/test_e2e.py` verifying detection, attribution, and report artifacts.
