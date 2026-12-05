@@ -1,2 +1,3 @@
-from .post_mortem import PostMortemGenerator
-__all__ = ["PostMortemGenerator"]
+from .post_mortem import PostMortemArtifacts, PostMortemGenerator
+
+__all__ = ["PostMortemArtifacts", "PostMortemGenerator"]

@@ -16,36 +16,36 @@ This plan bridges the current scaffolding in `src/` to the full specification in
 
 ## Phase 2: Holt-Winters Statistical Detection (`src/detection/detector.py`)
 **Goal**: Replace the rolling-window stub with true seasonal modeling and `AnomalyEvent` emission.
-- [ ] Implement `statsmodels.tsa.holtwinters.ExponentialSmoothing` (with additive/multiplicative seasonality and graceful fallback when `len(series) < 2 * seasonal_periods`).
-- [ ] Compute rolling residual standard deviation ($\sigma_t$) and $|Z_t| > z\_threshold$ flagging.
-- [ ] Emit structured `AnomalyEvent` objects with severity classification (`CRITICAL`, `MAJOR`, `MINOR`).
-- [ ] Add unit tests in `tests/test_detection.py` covering synthetic seasonal series and real `kpi_stream` data from `data/kpi_metrics.db`.
+- [x] Implement `statsmodels.tsa.holtwinters.ExponentialSmoothing` (with additive/multiplicative seasonality and graceful fallback when `len(series) < 2 * seasonal_periods`).
+- [x] Compute rolling residual standard deviation ($\sigma_t$) and $|Z_t| > z\_threshold$ flagging.
+- [x] Emit structured `AnomalyEvent` objects with severity classification (`CRITICAL`, `MAJOR`, `MINOR`).
+- [x] Add unit tests in `tests/test_detection.py` covering synthetic seasonal series and real `kpi_stream` data from `data/kpi_metrics.db`.
 
 ---
 
 ## Phase 3: Safe Parallel SQL Drill-Down (`src/investigation/drill_down.py`)
 **Goal**: Execute safe, parameterized dimensional slicing and rank root causes.
-- [ ] Replace f-string SQL interpolation with parameterized queries and an explicit dimension allowlist.
-- [ ] Enforce read-only connections, `statement_timeout_seconds`, and `min_sample_size` ($N \ge 100$) filtering.
-- [ ] Implement Stage 1 (temporal localization) and Stage 2 (parallel dimensional slicing via `concurrent.futures`).
-- [ ] Compute weighted variance contribution scores and return ranked `DimensionVarianceSlice` results.
-- [ ] Add unit/integration tests in `tests/test_investigation.py` using `data/kpi_metrics.db`.
+- [x] Replace f-string SQL interpolation with parameterized queries and an explicit dimension allowlist.
+- [x] Enforce read-only connections, `statement_timeout_seconds`, and `min_sample_size` ($N \ge 100$) filtering.
+- [x] Implement Stage 1 (temporal localization) and Stage 2 (parallel dimensional slicing via `concurrent.futures`).
+- [x] Compute weighted variance contribution scores and return ranked `DimensionVarianceSlice` results.
+- [x] Add unit/integration tests in `tests/test_investigation.py` using `data/kpi_metrics.db`.
 
 ---
 
 ## Phase 4: Executive Post-Mortem Reporting (`src/reporting/post_mortem.py`)
 **Goal**: Generate VP-ready Markdown, HTML, and PDF post-mortems with statistical visuals.
-- [ ] Generate time-series baseline + $\pm 2.5\sigma$ corridor plots and dimensional Pareto charts using `matplotlib`.
-- [ ] Expand `PostMortemGenerator` to render:
+- [x] Generate time-series baseline + $\pm 2.5\sigma$ corridor plots and dimensional Pareto charts using `matplotlib`.
+- [x] Expand `PostMortemGenerator` to render:
   - Markdown report
   - Standalone HTML report (`jinja2`)
   - Executive PDF report (`reportlab`)
-- [ ] Add tests verifying output file generation and non-empty chart/table sections.
+- [x] Add tests verifying output file generation and non-empty chart/table sections.
 
 ---
 
 ## Phase 5: End-to-End Orchestration & CLI (`src/orchestration/coordinator.py`)
 **Goal**: Wire all four agents into an automated pipeline.
-- [ ] Update `IncidentCoordinator` to run `AnomalyDetector` → `DrillDownEngine` → `PostMortemGenerator` against `kpi_stream` and `kpi_raw_events`.
-- [ ] Add a CLI entrypoint (e.g., `python -m src.main --metric web_request_volume`) for end-to-end runs.
-- [ ] Add end-to-end integration tests in `tests/test_e2e.py` verifying detection, attribution, and report artifacts.
+- [x] Update `IncidentCoordinator` to run `AnomalyDetector` → `DrillDownEngine` → `PostMortemGenerator` against `kpi_stream` and `kpi_raw_events`.
+- [x] Add a CLI entrypoint (e.g., `python -m src.main --metric web_request_volume`) for end-to-end runs.
+- [x] Add end-to-end integration tests in `tests/test_e2e.py` verifying detection, attribution, and report artifacts.

@@ -5,8 +5,10 @@ Scrapes genuine operational & financial time-series datasets:
 2. Financial & Transactional Telemetry (Live Exchange Klines)
 """
 
+import math
 import os
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
@@ -60,10 +62,47 @@ def init_tables(conn: sqlite3.Connection):
     conn.commit()
 
 
+def _parse_wikimedia_hour(raw_ts: Any) -> Optional[str]:
+    """Validates a Wikimedia YYYYMMDDHH timestamp and formats it as SQL UTC timestamp."""
+    if not isinstance(raw_ts, str) or not re.fullmatch(r"\d{10}", raw_ts):
+        return None
+    try:
+        dt = datetime.strptime(raw_ts, "%Y%m%d%H")
+    except ValueError:
+        return None
+    return dt.strftime("%Y-%m-%d %H:00:00")
+
+
+def _non_negative_finite_float(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num) or num < 0.0:
+        return None
+    return num
+
+
+def _non_negative_int(value: Any) -> Optional[int]:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        return None
+    if num < 0:
+        return None
+    return num
+
+
 def scrape_web_traffic_telemetry(days_back: int = 14) -> List[Dict[str, Any]]:
     """
     Scrapes real hourly web traffic telemetry across global regions and device types using Scrapling.
     """
+    if isinstance(days_back, bool) or not isinstance(days_back, int) or not (1 <= days_back <= 365):
+        raise ValueError(f"days_back must be an integer in [1, 365], got {days_back!r}.")
     print("[Scrapling] Fetching live Global Web & API Traffic Telemetry...")
     records = []
     
@@ -89,15 +128,20 @@ def scrape_web_traffic_telemetry(days_back: int = 14) -> List[Dict[str, Any]]:
             for agent in agents:
                 url = f"https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate/{proj}/{access}/{agent}/hourly/{start_str}/{end_str}"
                 try:
-                    response = Fetcher.get(url, timeout=12)
+                    response = Fetcher.get(
+                        url, timeout=12, follow_redirects=False, verify=True
+                    )
                     if response.status == 200:
                         data = response.json()
-                        items = data.get("items", [])
+                        items = data.get("items", []) if isinstance(data, dict) else []
                         for item in items:
-                            raw_ts = item["timestamp"]  # e.g., '2026110100'
-                            dt_formatted = f"{raw_ts[:4]}-{raw_ts[4:6]}-{raw_ts[6:8]} {raw_ts[8:10]}:00:00"
-                            views = int(item.get("views", 0))
-                            
+                            if not isinstance(item, dict):
+                                continue
+                            dt_formatted = _parse_wikimedia_hour(item.get("timestamp"))
+                            views = _non_negative_int(item.get("views", 0))
+                            if dt_formatted is None or views is None:
+                                continue
+
                             records.append({
                                 "timestamp": dt_formatted,
                                 "metric_id": "web_request_volume",
@@ -123,6 +167,8 @@ def scrape_financial_telemetry(hours_back: int = 300) -> List[Dict[str, Any]]:
     """
     Scrapes live hourly financial trading volume and transaction counts using Scrapling.
     """
+    if isinstance(hours_back, bool) or not isinstance(hours_back, int) or not (1 <= hours_back <= 1000):
+        raise ValueError(f"hours_back must be an integer in [1, 1000], got {hours_back!r}.")
     print("[Scrapling] Fetching live Financial Transaction & Trading Telemetry...")
     records = []
     
@@ -137,17 +183,33 @@ def scrape_financial_telemetry(hours_back: int = 300) -> List[Dict[str, Any]]:
     for pair, meta in symbols_meta.items():
         url = f"https://api.binance.com/api/v3/klines?symbol={pair}&interval=1h&limit={hours_back}"
         try:
-            response = Fetcher.get(url, timeout=12)
+            response = Fetcher.get(
+                url, timeout=12, follow_redirects=False, verify=True
+            )
             if response.status == 200:
                 klines = response.json()
+                if not isinstance(klines, list):
+                    continue
                 for k in klines:
-                    open_time_ms = k[0]
-                    dt = datetime.fromtimestamp(open_time_ms / 1000.0, tz=timezone.utc)
+                    if not isinstance(k, (list, tuple)) or len(k) < 9:
+                        continue
+                    open_time_ms = _non_negative_finite_float(k[0])
+                    volume = _non_negative_finite_float(k[5])
+                    quote_volume = _non_negative_finite_float(k[7])
+                    trade_count = _non_negative_int(k[8])
+                    if (
+                        open_time_ms is None
+                        or open_time_ms <= 0.0
+                        or volume is None
+                        or quote_volume is None
+                        or trade_count is None
+                    ):
+                        continue
+                    try:
+                        dt = datetime.fromtimestamp(open_time_ms / 1000.0, tz=timezone.utc)
+                    except (OverflowError, OSError, ValueError):
+                        continue
                     dt_str = dt.strftime("%Y-%m-%d %H:%M:%S")
-                    
-                    volume = float(k[5])        # Total volume
-                    trade_count = int(k[8])     # Number of trades
-                    quote_volume = float(k[7])  # Total quote asset volume in USD
 
                     records.append({
                         "timestamp": dt_str,
