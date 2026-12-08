@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Activity, Database, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import type { HealthStatus, MetricSummary } from '../types/kpi'
 
@@ -35,6 +36,24 @@ export function HeaderBar({
   durationSeconds,
 }: HeaderBarProps) {
   const isRedis = (cacheBackend ?? health?.cache_backend) === 'redis'
+  const [zDraft, setZDraft] = useState<string>(String(zThreshold))
+
+  useEffect(() => {
+    setZDraft(String(zThreshold))
+  }, [zThreshold])
+
+  const commitZThreshold = () => {
+    const parsed = Number(zDraft)
+    if (!Number.isFinite(parsed)) {
+      setZDraft(String(zThreshold))
+      return
+    }
+    const clamped = Math.min(6, Math.max(1, Number(parsed.toFixed(2))))
+    setZDraft(String(clamped))
+    if (clamped !== zThreshold) {
+      onChangeZThreshold(clamped)
+    }
+  }
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
@@ -96,8 +115,14 @@ export function HeaderBar({
               min={1}
               max={6}
               step={0.1}
-              value={zThreshold}
-              onChange={(e) => onChangeZThreshold(Number(e.target.value) || 2.5)}
+              value={zDraft}
+              onChange={(e) => setZDraft(e.target.value)}
+              onBlur={commitZThreshold}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  commitZThreshold()
+                }
+              }}
               className="w-14 bg-transparent font-mono text-sm font-semibold text-cyan-300 focus:outline-none"
             />
           </label>

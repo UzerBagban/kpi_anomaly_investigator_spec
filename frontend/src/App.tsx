@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   fetchHealth,
   fetchMetrics,
@@ -27,9 +27,16 @@ export function App() {
   const [data, setData] = useState<InvestigationResponse | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const requestSeqRef = useRef<number>(0)
 
   const loadInvestigation = useCallback(
     async (metricId: string, z: number, mode: 'add' | 'mul', refresh = false) => {
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      const seq = ++requestSeqRef.current
+
       setLoading(true)
       setError(null)
       try {
@@ -38,14 +45,22 @@ export function App() {
           zThreshold: z,
           seasonal: mode,
           refresh,
+          signal: controller.signal,
         })
+        if (seq !== requestSeqRef.current) return
         setData(res)
         const h = await fetchHealth()
-        setHealth(h)
+        if (seq === requestSeqRef.current) {
+          setHealth(h)
+        }
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (seq !== requestSeqRef.current) return
         setError(err instanceof Error ? err.message : 'Failed to load KPI investigation')
       } finally {
-        setLoading(false)
+        if (seq === requestSeqRef.current) {
+          setLoading(false)
+        }
       }
     },
     [],
@@ -89,8 +104,12 @@ export function App() {
   }
 
   const handleInvalidate = async () => {
-    await invalidateCache()
-    await loadInvestigation(selectedMetric, zThreshold, seasonal, true)
+    try {
+      await invalidateCache()
+      await loadInvestigation(selectedMetric, zThreshold, seasonal, true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to invalidate cache')
+    }
   }
 
   return (

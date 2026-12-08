@@ -104,11 +104,11 @@ def _build_time_series(
     z_threshold: float,
     seasonal: str,
     min_sample_size: int,
-) -> List[Dict[str, Any]]:
+) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     engine = DrillDownEngine(db_path=db_path)
     rows = engine.execute_readonly_query(_SERIES_SQL, (metric_id,))
     if not rows:
-        return []
+        return [], []
 
     df = pd.DataFrame([dict(r) for r in rows])
     series = pd.to_numeric(df["kpi_value"], errors="coerce")
@@ -119,17 +119,25 @@ def _build_time_series(
         min_sample_size=min_sample_size,
     )
     det_df = detector.fit_and_detect(series, volumes=volumes)
+    events = detector.extract_events(
+        det_df,
+        metric_name=metric_id,
+        timestamps=df["timestamp"],
+        only_anomalies=True,
+    )
 
     points: List[Dict[str, Any]] = []
     for idx_pos in range(len(df)):
         raw_row = df.iloc[idx_pos]
         det_row = det_df.iloc[idx_pos]
         is_anom = bool(det_row["is_anomaly"])
+        vol_num = _safe_float(volumes.iloc[idx_pos], 0.0)
+        safe_vol = int(vol_num) if vol_num is not None and vol_num >= 0 else 0
         points.append(
             {
                 "timestamp": str(raw_row["timestamp"]),
                 "kpi_value": float(det_row["actual"]),
-                "volume": int(raw_row.get("volume", 0) or 0),
+                "volume": safe_vol,
                 "expected_value": _safe_float(det_row.get("expected")),
                 "upper_band": _safe_float(det_row.get("upper_bound")),
                 "lower_band": _safe_float(det_row.get("lower_bound")),
@@ -138,7 +146,7 @@ def _build_time_series(
                 "severity": str(det_row.get("severity", "NONE")) if is_anom else "NONE",
             }
         )
-    return points
+    return points, [asdict(ev) for ev in events]
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -234,7 +242,7 @@ def _run_or_get_investigation(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    time_series = _build_time_series(
+    time_series, anomalies = _build_time_series(
         db_path=db_path,
         metric_id=metric_id,
         z_threshold=req.z_threshold,
@@ -275,10 +283,7 @@ def _run_or_get_investigation(
             if is_dataclass(result.get("peak_event"))
             else result.get("peak_event")
         ),
-        "anomalies": [
-            asdict(a) if is_dataclass(a) else a
-            for a in result.get("anomalies", [])
-        ],
+        "anomalies": anomalies,
         "slices": [
             asdict(s) if is_dataclass(s) else s
             for s in result.get("slices", [])

@@ -29,11 +29,13 @@ export function runInvestigation(params: {
   zThreshold: number
   seasonal: 'add' | 'mul'
   refresh?: boolean
+  signal?: AbortSignal
 }): Promise<InvestigationResponse> {
   return requestJson<InvestigationResponse>(
     `/api/metrics/${encodeURIComponent(params.metricId)}/investigate`,
     {
       method: 'POST',
+      signal: params.signal,
       body: JSON.stringify({
         z_threshold: params.zThreshold,
         seasonal: params.seasonal,
