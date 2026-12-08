@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(6, 182, 212, 0.08), transparent 35%),
+      radial-gradient(circle at 85% 20%, rgba(99, 102, 241, 0.08), transparent 35%);
+    min-height: 100vh;
+  }
+}

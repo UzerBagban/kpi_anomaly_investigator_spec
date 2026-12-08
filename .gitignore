@@ -18,6 +18,11 @@ env/
 # Generated Reports
 reports/
 
+# Frontend
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
 # OS / Editor
 .DS_Store
 Thumbs.db
