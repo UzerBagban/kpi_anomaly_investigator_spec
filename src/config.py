@@ -33,6 +33,13 @@ class InvestigationConfig:
     ])
 
 @dataclass
+class RedisConfig:
+    url: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    ttl_seconds: int = int(os.getenv("REDIS_TTL_SECONDS", "300"))
+    key_prefix: str = os.getenv("REDIS_KEY_PREFIX", "kpi_investigator")
+
+
+@dataclass
 class AppConfig:
     app_env: str = os.getenv("APP_ENV", "development")
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
@@ -41,5 +48,6 @@ class AppConfig:
     postgres_url: Optional[str] = os.getenv("POSTGRES_URL")
     detection: DetectionConfig = field(default_factory=DetectionConfig)
     investigation: InvestigationConfig = field(default_factory=InvestigationConfig)
+    redis: RedisConfig = field(default_factory=RedisConfig)
 
 config = AppConfig()

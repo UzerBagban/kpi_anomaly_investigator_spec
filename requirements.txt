@@ -24,5 +24,11 @@ python-dotenv>=1.0.0
 pyyaml>=6.0.1
 rich>=13.0.0
 
+# Backend API & Caching
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+redis>=5.0.0
+httpx>=0.27.0
+
 # Testing
 pytest>=8.0.0
