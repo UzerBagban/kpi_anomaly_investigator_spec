@@ -33,10 +33,12 @@ class HybridCache:
         ttl_seconds: int = 300,
         key_prefix: str = "kpi_investigator",
         redis_client: Optional[redis.Redis] = None,
+        max_memory_entries: int = 256,
     ) -> None:
         self.redis_url = redis_url
         self.ttl_seconds = max(1, int(ttl_seconds))
         self.key_prefix = key_prefix.strip(":") or "kpi_investigator"
+        self.max_memory_entries = max(1, int(max_memory_entries))
         self._lock = threading.RLock()
         self._memory: Dict[str, Tuple[float, str]] = {}
         self._client: Optional[redis.Redis] = redis_client
@@ -114,8 +116,15 @@ class HybridCache:
             except RedisError as exc:
                 logger.debug("Redis SET fallback to memory for %s: %s", namespaced, exc)
 
+        now = time.monotonic()
         with self._lock:
-            self._memory[namespaced] = (time.monotonic() + ttl, encoded)
+            expired = [k for k, (exp, _) in self._memory.items() if exp <= now]
+            for k in expired:
+                self._memory.pop(k, None)
+            if namespaced not in self._memory and len(self._memory) >= self.max_memory_entries:
+                oldest_key = min(self._memory, key=lambda k: self._memory[k][0])
+                self._memory.pop(oldest_key, None)
+            self._memory[namespaced] = (now + ttl, encoded)
         return "memory"
 
     def invalidate_prefix(self, prefix: str = "") -> Dict[str, Any]:
@@ -126,9 +135,14 @@ class HybridCache:
 
         if self._client is not None:
             try:
-                keys = list(self._client.scan_iter(match=pattern, count=200))
-                if keys:
-                    deleted_redis = int(self._client.delete(*keys))
+                batch: list[str] = []
+                for key in self._client.scan_iter(match=pattern, count=200):
+                    batch.append(key)
+                    if len(batch) >= 200:
+                        deleted_redis += int(self._client.delete(*batch))
+                        batch.clear()
+                if batch:
+                    deleted_redis += int(self._client.delete(*batch))
                 backend = "redis"
             except RedisError as exc:
                 logger.debug("Redis invalidation fallback to memory: %s", exc)
@@ -148,12 +162,14 @@ class HybridCache:
         """Returns current cache backend status and key count."""
         if self.is_redis_available() and self._client is not None:
             try:
-                keys = list(self._client.scan_iter(match=f"{self.key_prefix}:*", count=200))
+                key_count = sum(
+                    1 for _ in self._client.scan_iter(match=f"{self.key_prefix}:*", count=200)
+                )
                 return {
                     "backend": "redis",
                     "redis_connected": True,
                     "ttl_seconds": self.ttl_seconds,
-                    "cached_keys": len(keys),
+                    "cached_keys": key_count,
                 }
             except RedisError:
                 pass

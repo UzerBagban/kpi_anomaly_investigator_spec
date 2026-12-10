@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+import hmac
 import math
+import os
 from pathlib import Path
 import re
 import time
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 import pandas as pd
 
@@ -82,6 +84,18 @@ def _get_reports_dir(request: Request) -> Path:
     return Path(request.app.state.reports_dir)
 
 
+def _require_auth(authorization: Optional[str] = Header(default=None)) -> None:
+    """Enforces constant-time Bearer token auth when API_AUTH_TOKEN is configured."""
+    expected = os.getenv("API_AUTH_TOKEN", "").strip()
+    if not expected:
+        return
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid authorization header.")
+    token = authorization[len("Bearer ") :].strip()
+    if not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=403, detail="Invalid authorization token.")
+
+
 def _validate_metric_id(metric_id: str) -> str:
     if not _METRIC_ID_RE.fullmatch(metric_id):
         raise HTTPException(status_code=422, detail="Invalid metric_id format.")
@@ -152,12 +166,10 @@ def _build_time_series(
 @router.get("/health", response_model=HealthResponse)
 def health(
     cache: HybridCache = Depends(_get_cache),
-    db_path: str = Depends(_get_db_path),
 ) -> HealthResponse:
     stats = cache.stats()
     return HealthResponse(
         status="ok",
-        db_path=db_path,
         cache_backend=stats["backend"],
         redis_connected=stats["redis_connected"],
         cache_ttl_seconds=stats["ttl_seconds"],
@@ -240,7 +252,7 @@ def _run_or_get_investigation(
             top_k=req.top_k,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="Metric not found or insufficient data.") from exc
 
     time_series, anomalies = _build_time_series(
         db_path=db_path,
@@ -335,7 +347,7 @@ def post_investigation(
     return _run_or_get_investigation(metric_id, req, cache, db_path, reports_dir)
 
 
-@router.post("/cache/invalidate", response_model=CacheInvalidateResponse)
+@router.post("/cache/invalidate", response_model=CacheInvalidateResponse, dependencies=[Depends(_require_auth)])
 def invalidate_cache(
     prefix: str = Query(default=""),
     cache: HybridCache = Depends(_get_cache),

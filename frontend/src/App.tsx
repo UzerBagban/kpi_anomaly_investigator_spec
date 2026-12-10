@@ -27,6 +27,8 @@ export function App() {
   const [data, setData] = useState<InvestigationResponse | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
+  const [selectedTimestamp, setSelectedTimestamp] = useState<string | null>(null)
+  const [selectedSliceKey, setSelectedSliceKey] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const requestSeqRef = useRef<number>(0)
 
@@ -39,6 +41,8 @@ export function App() {
 
       setLoading(true)
       setError(null)
+      setSelectedTimestamp(null)
+      setSelectedSliceKey(null)
       try {
         const res = await runInvestigation({
           metricId,
@@ -131,7 +135,7 @@ export function App() {
         durationSeconds={data?.duration_seconds ?? null}
       />
 
-      <main className="mx-auto mt-6 flex max-w-7xl flex-col gap-6 px-4 sm:px-6">
+      <main className="mx-auto mt-6 flex max-w-[1440px] flex-col gap-6 px-4 sm:px-6">
         {error && (
           <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
             {error}
@@ -150,16 +154,33 @@ export function App() {
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
               <div className="xl:col-span-2">
-                <TimeSeriesChart points={data.time_series} zThreshold={data.z_threshold} />
+                <TimeSeriesChart
+                  points={data.time_series}
+                  zThreshold={data.z_threshold}
+                  selectedTimestamp={selectedTimestamp}
+                  onSelectTimestamp={setSelectedTimestamp}
+                />
               </div>
               <div>
-                <ParetoChart slices={data.slices} />
+                <ParetoChart
+                  slices={data.slices}
+                  selectedSliceKey={selectedSliceKey}
+                  onSelectSlice={setSelectedSliceKey}
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <AnomalyTable anomalies={data.anomalies} />
-              <DimensionTable slices={data.slices} />
+              <AnomalyTable
+                anomalies={data.anomalies}
+                selectedTimestamp={selectedTimestamp}
+                onSelectTimestamp={setSelectedTimestamp}
+              />
+              <DimensionTable
+                slices={data.slices}
+                selectedSliceKey={selectedSliceKey}
+                onSelectSlice={setSelectedSliceKey}
+              />
             </div>
 
             <ReportDownloads artifacts={data.artifacts} slug={data.slug} />

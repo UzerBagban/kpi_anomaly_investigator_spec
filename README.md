@@ -9,7 +9,8 @@ An autonomous, multi-agent AI framework for detecting, investigating, and report
 - **Statistical Anomaly Detection (`src/detection/`)**: Models seasonal KPI baselines (Holt-Winters Triple Exponential Smoothing) and flags residuals exceeding $|Z| > 2.5$ ($\approx 98.8\%$ confidence interval) with severity classification (`CRITICAL`, `MAJOR`, `MINOR`).
 - **Safe Dimensional SQL Drill-Down (`src/investigation/`)**: Executes parameterized, read-only SQL queries across dimensional slices (region, device type, traffic type, asset symbol/category) with allowlist validation, minimum sample support ($N \ge 100$), and weighted variance contribution scoring.
 - **Executive Post-Mortem Reporting (`src/reporting/`)**: Generates VP-ready incident post-mortems in Markdown, standalone HTML (`jinja2`), and PDF (`reportlab`) with `matplotlib` baseline and Pareto charts.
-- **Incident Orchestration (`src/orchestration/`)**: Supervises the end-to-end incident lifecycle from detection through root-cause attribution to report delivery.
+- **Incident Orchestration & CLI (`src/orchestration/`, `src/main.py`)**: Supervises the end-to-end incident lifecycle from detection through root-cause attribution to report delivery, with a full CLI runner.
+- **FastAPI Backend & Redis-Cached Dashboard (`src/api/`, `frontend/`)**: Provides a REST API with `HybridCache` (Redis with in-memory TTL fallback) and an interactive React + Vite + Tailwind + Recharts dashboard.
 - **Live Telemetry Ingestion (`src/data/`)**: Harvests real hourly web traffic (Wikimedia REST API) and financial market klines (Binance API) via `scrapling` into SQLite (`data/kpi_metrics.db`).
 
 ---
@@ -41,6 +42,7 @@ kpi_anomaly_investigator_spec/
 ├── .env.example                        # Environment configuration template
 ├── pytest.ini                          # Pytest configuration (pythonpath = .)
 ├── requirements.txt                    # Python dependencies
+├── requirements.lock                   # Pinned Python dependency lockfile
 ├── data/
 │   └── kpi_metrics.db                  # Local SQLite database (kpi_stream & kpi_raw_events)
 ├── docs/                               # Detailed project documentation
@@ -54,20 +56,44 @@ kpi_anomaly_investigator_spec/
 │   ├── runbook.md                      # Operations runbook & troubleshooting
 │   ├── security.md                     # SQL guardrails, secrets & compliance
 │   └── testing.md                      # Current smoke tests & evaluation plan
+├── frontend/                           # React + Vite + Tailwind + Recharts dashboard
+│   ├── package.json                    # Frontend dependencies & scripts (dev, build, preview)
+│   ├── vite.config.ts                  # Vite config (port 5173, /api proxy to :8000)
+│   └── src/
+│       ├── App.tsx                     # Main dashboard layout & state orchestration
+│       ├── api/client.ts               # Typed API client for /api endpoints
+│       ├── types/kpi.ts                # TypeScript interfaces matching API schemas
+│       └── components/                 # HeaderBar, KpiSummaryCards, TimeSeriesChart,
+│                                       # AnomalyTable, ParetoChart, DimensionTable, ReportDownloads
+├── reports/                            # Generated post-mortem artifacts (MD, HTML, PDF, PNG, JSON)
 ├── src/
-│   ├── config.py                       # AppConfig, DetectionConfig, InvestigationConfig (.env)
+│   ├── config.py                       # AppConfig, DetectionConfig, InvestigationConfig, RedisConfig
+│   ├── main.py                         # CLI entrypoint (python -m src.main --metric ...)
+│   ├── api/
+│   │   ├── app.py                      # FastAPI application factory & CORS config
+│   │   ├── cache.py                    # HybridCache (Redis with in-memory TTL fallback)
+│   │   ├── routes.py                   # /api endpoints (health, metrics, investigate, cache, reports)
+│   │   └── schemas.py                  # Pydantic request/response models
 │   ├── data/
 │   │   ├── db.py                       # SQLite connection helper
 │   │   └── scraper.py                  # Scrapling ingestion & DB table initialization
 │   ├── detection/
-│   │   └── detector.py                 # AnomalyEvent & AnomalyDetector
+│   │   └── detector.py                 # AnomalyEvent & AnomalyDetector (Holt-Winters)
 │   ├── investigation/
 │   │   └── drill_down.py               # DimensionVarianceSlice & DrillDownEngine
 │   ├── orchestration/
 │   │   └── coordinator.py              # IncidentCoordinator
 │   └── reporting/
-│       └── post_mortem.py              # PostMortemGenerator
+│       ├── post_mortem.py              # PostMortemGenerator (Markdown, HTML, PDF, charts)
+│       └── templates/
+│           └── post_mortem.html        # Jinja2 HTML report template
 ├── tests/
+│   ├── test_api.py                     # FastAPI & HybridCache tests
+│   ├── test_detection.py               # Holt-Winters anomaly detection tests
+│   ├── test_e2e.py                     # End-to-end pipeline & CLI tests
+│   ├── test_investigation.py           # Dimensional drill-down & scoring tests
+│   ├── test_reporting.py               # Post-mortem report & chart generation tests
+│   ├── test_security_hardening.py      # SQL guardrail & path/input security tests
 │   └── test_smoke.py                   # Smoke tests
 ├── 02_kpi_anomaly_investigator_spec.md # Original technical specification
 └── PRD_kpi_anomaly_investigator.md     # Full Product Requirement Document (v1.0.0)
@@ -108,16 +134,34 @@ copy .env.example .env
 | `SEASONAL_PERIODS` | `24` | Seasonal cycle length (24 = hourly, 96 = 15-min) |
 | `MIN_SUPPORT_SAMPLE_SIZE` | `100` | Minimum volume required for slice attribution |
 | `STATEMENT_TIMEOUT_SECONDS` | `30` | Max SQL execution timeout |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis cache URL (falls back to in-memory TTL cache if offline) |
+| `REDIS_TTL_SECONDS` | `300` | Cache TTL in seconds |
 
 ### 3. Ingest Live Telemetry (Optional)
 ```bash
 python -m src.data.scraper
 ```
 
-### 4. Run Tests
+### 4. Run the Web Dashboard (Backend + Frontend)
+Start the FastAPI backend on port `8000`:
+```bash
+python -m uvicorn src.api.app:app --host 127.0.0.1 --port 8000
+```
+Start the React + Vite frontend on port `5173` (proxies `/api` to `127.0.0.1:8000`):
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### 5. Run the CLI Pipeline (Optional)
+```bash
+python -m src.main --metric web_request_volume
+```
+
+### 6. Run Tests
 ```bash
 pytest -q
-python -m tests.test_smoke
 ```
 
 ---
@@ -127,10 +171,10 @@ python -m tests.test_smoke
 Progress is tracked in [docs/plan.md](docs/plan.md):
 
 - **Phase 1 — Schema Alignment & Configuration Hygiene** *(Completed)*: `.env` loading in `src/config.py`, dependency updates in `requirements.txt`, `pytest.ini`, and parameterized `kpi_raw_events` alignment in `DrillDownEngine`.
-- **Phase 2 — Holt-Winters Statistical Detection**: Replace rolling-window stub with `statsmodels` Holt-Winters modeling and `AnomalyEvent` emission.
-- **Phase 3 — Safe Parallel SQL Drill-Down**: Execute parallel read-only queries and compute weighted variance attribution scores.
-- **Phase 4 — Executive Post-Mortem Reporting**: Generate `matplotlib` charts and render Markdown, HTML (`jinja2`), and PDF (`reportlab`) reports.
-- **Phase 5 — End-to-End Orchestration & CLI**: Wire `IncidentCoordinator` and add a CLI runner + integration tests.
+- **Phase 2 — Holt-Winters Statistical Detection** *(Completed)*: `statsmodels` Holt-Winters modeling and `AnomalyEvent` emission in `src/detection/detector.py`.
+- **Phase 3 — Safe Parallel SQL Drill-Down** *(Completed)*: Parallel read-only dimensional queries and weighted variance attribution scoring in `src/investigation/drill_down.py`.
+- **Phase 4 — Executive Post-Mortem Reporting** *(Completed)*: `matplotlib` charts and Markdown, HTML (`jinja2`), and PDF (`reportlab`) report generation in `src/reporting/post_mortem.py`.
+- **Phase 5 — End-to-End Orchestration, CLI & Web Dashboard** *(Completed)*: Wired `IncidentCoordinator`, CLI runner (`src/main.py`), FastAPI + `HybridCache` backend (`src/api/`), and React + Vite dashboard (`frontend/`).
 
 ---
 

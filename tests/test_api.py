@@ -192,3 +192,55 @@ def test_rejects_invalid_metric_id_and_path_traversal(tmp_path: Path) -> None:
 
     bad_artifact = client.get("/api/reports/..%2F..%2Fetc%2Fpasswd/html")
     assert bad_artifact.status_code in (404, 422)
+
+
+def test_security_headers_health_redaction_and_auth_token(tmp_path: Path, monkeypatch) -> None:
+    client = _make_client(tmp_path)
+    health_res = client.get("/api/health")
+    assert health_res.status_code == 200
+    assert "db_path" not in health_res.json()
+    assert health_res.headers.get("x-content-type-options") == "nosniff"
+    assert health_res.headers.get("x-frame-options") == "SAMEORIGIN"
+
+    # HTML report carries restrictive CSP
+    inv_res = client.post(
+        "/api/metrics/web_request_volume/investigate",
+        json={"z_threshold": 2.5, "seasonal": "add"},
+    )
+    html_url = inv_res.json()["artifacts"]["html"]
+    html_res = client.get(html_url)
+    assert html_res.status_code == 200
+    assert "default-src 'none'" in html_res.headers.get("content-security-policy", "")
+
+    # API_AUTH_TOKEN protects /api/cache/invalidate
+    monkeypatch.setenv("API_AUTH_TOKEN", "super-secret-token")
+    assert client.post("/api/cache/invalidate").status_code == 401
+    assert (
+        client.post(
+            "/api/cache/invalidate",
+            headers={"Authorization": "Bearer wrong-token"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/cache/invalidate",
+            headers={"Authorization": "Bearer super-secret-token"},
+        ).status_code
+        == 200
+    )
+
+
+def test_hybrid_cache_bounds_memory_entries() -> None:
+    cache = HybridCache(
+        redis_url="redis://127.0.0.1:63999/0",
+        ttl_seconds=120,
+        max_memory_entries=2,
+    )
+    cache.set("k1", {"v": 1}, ttl_seconds=10)
+    cache.set("k2", {"v": 2}, ttl_seconds=20)
+    cache.set("k3", {"v": 3}, ttl_seconds=30)
+    assert cache.stats()["cached_keys"] == 2
+    assert cache.get("k1").hit is False
+    assert cache.get("k2").hit is True
+    assert cache.get("k3").hit is True
