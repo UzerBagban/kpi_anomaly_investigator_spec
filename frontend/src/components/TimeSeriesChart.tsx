@@ -63,7 +63,7 @@ function CustomChartTooltip({ active, payload }: CustomTooltipProps) {
           <div className="flex justify-between gap-4">
             <span className="text-slate-400">Corridor</span>
             <span className="font-mono text-slate-300">
-              {formatCompact(Math.max(0, pt.lower_band))} – {formatCompact(pt.upper_band)}
+              {formatCompact(pt.lower_band)} – {formatCompact(pt.upper_band)}
             </span>
           </div>
         )}
@@ -107,7 +107,7 @@ export function TimeSeriesChart({
         shortTs: p.timestamp.slice(5, 16),
         bandRange:
           p.lower_band !== null && p.upper_band !== null
-            ? [Math.max(0, p.lower_band), p.upper_band]
+            ? [p.lower_band, p.upper_band]
             : null,
         anomalyValue: p.is_anomaly ? p.kpi_value : null,
       })),

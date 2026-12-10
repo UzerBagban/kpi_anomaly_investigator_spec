@@ -244,3 +244,30 @@ def test_hybrid_cache_bounds_memory_entries() -> None:
     assert cache.get("k1").hit is False
     assert cache.get("k2").hit is True
     assert cache.get("k3").hit is True
+
+
+def test_z_threshold_cache_key_precision_and_metric_id_validation(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+
+    r1 = client.post(
+        "/api/metrics/web_request_volume/investigate",
+        json={"z_threshold": 2.5001, "seasonal": "add"},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["cache_hit"] is False
+    assert r1.json()["z_threshold"] == 2.5001
+
+    r2 = client.post(
+        "/api/metrics/web_request_volume/investigate",
+        json={"z_threshold": 2.5004, "seasonal": "add"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["cache_hit"] is False
+    assert r2.json()["z_threshold"] == 2.5004
+
+    # Metric ID starting with a digit must be rejected with 422 to match DrillDownEngine
+    bad_start = client.post(
+        "/api/metrics/1_requests/investigate",
+        json={"z_threshold": 2.5, "seasonal": "add"},
+    )
+    assert bad_start.status_code == 422

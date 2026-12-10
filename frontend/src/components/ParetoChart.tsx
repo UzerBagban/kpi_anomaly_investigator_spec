@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -30,6 +30,12 @@ export function ParetoChart({
     const names = Array.from(new Set(slices.map((s) => s.dimension_name)))
     return names
   }, [slices])
+
+  useEffect(() => {
+    if (dimFilter !== 'ALL' && !dimensionNames.includes(dimFilter)) {
+      setDimFilter('ALL')
+    }
+  }, [dimFilter, dimensionNames])
 
   const data = useMemo(() => {
     const filtered =
