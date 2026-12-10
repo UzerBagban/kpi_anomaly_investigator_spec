@@ -1,6 +1,5 @@
 export interface HealthStatus {
   status: string
-  db_path: string
   cache_backend: 'redis' | 'memory' | string
   redis_connected: boolean
   cache_ttl_seconds: number

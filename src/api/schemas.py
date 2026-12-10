@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field
 
 class HealthResponse(BaseModel):
     status: str
-    db_path: str
     cache_backend: str
     redis_connected: bool
     cache_ttl_seconds: int

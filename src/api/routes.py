@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+import hmac
 import math
+import os
 from pathlib import Path
-import re
+import threading
 import time
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 import pandas as pd
 
@@ -28,7 +30,18 @@ from .schemas import (
     TimeSeriesPoint,
 )
 
-_METRIC_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_INVESTIGATION_LOCKS_GUARD = threading.Lock()
+_INVESTIGATION_LOCKS: Dict[str, threading.Lock] = {}
+
+
+def _get_metric_lock(metric_id: str) -> threading.Lock:
+    with _INVESTIGATION_LOCKS_GUARD:
+        lock = _INVESTIGATION_LOCKS.get(metric_id)
+        if lock is None:
+            lock = threading.Lock()
+            _INVESTIGATION_LOCKS[metric_id] = lock
+        return lock
+
 
 _ARTIFACT_MAP: Dict[str, tuple[str, str]] = {
     "md": ("{slug}.md", "text/markdown; charset=utf-8"),
@@ -82,10 +95,23 @@ def _get_reports_dir(request: Request) -> Path:
     return Path(request.app.state.reports_dir)
 
 
+def _require_auth(authorization: Optional[str] = Header(default=None)) -> None:
+    """Enforces constant-time Bearer token auth when API_AUTH_TOKEN is configured."""
+    expected = os.getenv("API_AUTH_TOKEN", "").strip()
+    if not expected:
+        return
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid authorization header.")
+    token = authorization[len("Bearer ") :].strip()
+    if not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=403, detail="Invalid authorization token.")
+
+
 def _validate_metric_id(metric_id: str) -> str:
-    if not _METRIC_ID_RE.fullmatch(metric_id):
-        raise HTTPException(status_code=422, detail="Invalid metric_id format.")
-    return metric_id
+    try:
+        return DrillDownEngine.validate_metric_id(metric_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid metric_id format.") from exc
 
 
 def _safe_float(value: Any, default: Optional[float] = None) -> Optional[float]:
@@ -136,7 +162,7 @@ def _build_time_series(
         points.append(
             {
                 "timestamp": str(raw_row["timestamp"]),
-                "kpi_value": float(det_row["actual"]),
+                "kpi_value": float(_safe_float(det_row["actual"], 0.0) or 0.0),
                 "volume": safe_vol,
                 "expected_value": _safe_float(det_row.get("expected")),
                 "upper_band": _safe_float(det_row.get("upper_bound")),
@@ -152,12 +178,10 @@ def _build_time_series(
 @router.get("/health", response_model=HealthResponse)
 def health(
     cache: HybridCache = Depends(_get_cache),
-    db_path: str = Depends(_get_db_path),
 ) -> HealthResponse:
     stats = cache.stats()
     return HealthResponse(
         status="ok",
-        db_path=db_path,
         cache_backend=stats["backend"],
         redis_connected=stats["redis_connected"],
         cache_ttl_seconds=stats["ttl_seconds"],
@@ -187,7 +211,7 @@ def list_metrics(
             "observations": int(r["observations"]),
             "min_timestamp": str(r["min_timestamp"]),
             "max_timestamp": str(r["max_timestamp"]),
-            "latest_value": float(r["latest_value"] or 0.0),
+            "latest_value": float(_safe_float(r["latest_value"], 0.0) or 0.0),
             "total_volume": int(r["total_volume"] or 0),
         }
         for r in rows
@@ -205,7 +229,7 @@ def _run_or_get_investigation(
 ) -> InvestigationApiResponse:
     _validate_metric_id(metric_id)
     cache_key = (
-        f"investigate:{metric_id}:z={req.z_threshold:.4g}:"
+        f"investigate:{metric_id}:z={repr(float(req.z_threshold))}:"
         f"s={req.seasonal}:m={req.min_sample_size}:k={req.top_k}"
     )
 
@@ -231,16 +255,17 @@ def _run_or_get_investigation(
     )
 
     try:
-        result = coordinator.investigate_metric(
-            metric_id=metric_id,
-            output_dir=reports_dir,
-            z_threshold=req.z_threshold,
-            seasonal=req.seasonal,
-            min_sample_size=req.min_sample_size,
-            top_k=req.top_k,
-        )
+        with _get_metric_lock(metric_id):
+            result = coordinator.investigate_metric(
+                metric_id=metric_id,
+                output_dir=reports_dir,
+                z_threshold=req.z_threshold,
+                seasonal=req.seasonal,
+                min_sample_size=req.min_sample_size,
+                top_k=req.top_k,
+            )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="Metric not found or insufficient data.") from exc
 
     time_series, anomalies = _build_time_series(
         db_path=db_path,
@@ -335,7 +360,7 @@ def post_investigation(
     return _run_or_get_investigation(metric_id, req, cache, db_path, reports_dir)
 
 
-@router.post("/cache/invalidate", response_model=CacheInvalidateResponse)
+@router.post("/cache/invalidate", response_model=CacheInvalidateResponse, dependencies=[Depends(_require_auth)])
 def invalidate_cache(
     prefix: str = Query(default=""),
     cache: HybridCache = Depends(_get_cache),
